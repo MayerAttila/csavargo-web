@@ -13,9 +13,10 @@ import { TripAgenda } from "./trip-agenda";
 import { TripLodging } from "./trip-lodging";
 import { TripPlaceWorkspace } from "./trip-place-workspace";
 import { restorePoint, storedPoint } from "./trip-point";
-import { useTripPlaceInfo } from "./use-trip-place-info";
+import { usePlaceDetails } from "@/components/maps/use-place-details";
 
 const emptyDay: MapPoint[] = [];
+const DESTINATION_PLACE_ZOOM = 14;
 function restoreDays(plan?: TripPlan) {
   return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), stops.map(restorePoint)]));
 }
@@ -25,7 +26,7 @@ type Props = { slug: string; initialSaved?: SavedTripPlan | null; sharedBy?: nev
   | { slug?: never; initialSaved: TripSnapshot; sharedBy: string };
 
 export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
+  const token = process.env.NEXT_PUBLIC_GEOAPIFY_MAP_KEY ?? "";
   const restored = initialSaved?.plan;
   const [saved, setSaved] = useState<TripSnapshot | null>(initialSaved);
   const readOnly = sharedBy !== undefined;
@@ -40,13 +41,13 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? calendarDay(restored.start) : undefined);
   const [days, setDays] = useState<Partial<Record<number, MapPoint[]>>>(() => restoreDays(restored));
   const [candidate, setCandidate] = useState<MapPoint>();
-  const getPlaceInfo = useTripPlaceInfo(candidate, token);
+  const { getDetails: getPlaceInfo } = usePlaceDetails(token);
   const [camera, setCamera] = useState<MapCameraCommand | undefined>(() => {
     if (!destination || !range) return undefined;
     const firstDay = days[range.start];
     return firstDay?.length
       ? { type: "fit", coordinates: firstDay.map(({ coordinates }) => coordinates) }
-      : { type: "view", view: { center: destination.coordinates, zoom: 11 } };
+      : { type: "view", view: { center: destination.coordinates, zoom: DESTINATION_PLACE_ZOOM } };
   });
   const [saving, setSaving] = useState(false);
   const places = activeDay === undefined ? emptyDay : days[activeDay] ?? emptyDay;
@@ -81,7 +82,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
         setDays(restoredDays);
         setCamera(restoredDays[startDay]?.length
           ? { type: "fit", coordinates: restoredDays[startDay].map(({ coordinates }) => coordinates) }
-          : { type: "view", view: { center: restorePoint(loaded.plan.destination).coordinates, zoom: 11 } });
+          : { type: "view", view: { center: restorePoint(loaded.plan.destination).coordinates, zoom: DESTINATION_PLACE_ZOOM } });
         setSaved(loaded);
       }
     } catch (error) {
@@ -146,7 +147,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     if (dayPlaces?.length) {
       setCamera({ type: "fit", coordinates: dayPlaces.map((place) => place.coordinates) });
     } else if (destination) {
-      setCamera({ type: "view", view: { center: destination.coordinates, zoom: 11 } });
+      setCamera({ type: "view", view: { center: destination.coordinates, zoom: DESTINATION_PLACE_ZOOM } });
     }
   }
 
@@ -216,11 +217,12 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
       </div>
 
       <div ref={placeWorkspace} className="min-w-0">
-        <TripPlaceWorkspace token={token} activeDay={activeDay} points={places} lodging={mappedLodging}
+        <TripPlaceWorkspace token={token} points={places} lodging={mappedLodging}
           candidate={candidate ? getPlaceInfo(candidate) : undefined} selectedId={existing?.id} camera={camera}
           view={placeView} onViewChange={(view) => { setPlaceView(view); if (view === "list") setPickingLodging(false); }}
           onLodgingPick={pickingLodging ? changeLodging : undefined} onCancelLodgingPick={() => setPickingLodging(false)}
-          onSelect={choosePlace} onAdd={readOnly ? undefined : addPlace} />
+          onSelect={choosePlace} onFitPoints={() => setCamera({ type: "fit", coordinates: places.map(({ coordinates }) => coordinates) })}
+          onAdd={readOnly ? undefined : addPlace} />
       </div>
     </div>}
   </PageContent>;

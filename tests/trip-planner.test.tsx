@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TripForm } from "@/components/trips/trip-form";
 import { TripPlanner } from "@/components/trips/trip-planner";
@@ -7,7 +7,7 @@ import type { MapCanvasProps } from "@/components/maps/map-canvas";
 import type { MapPoint } from "@/components/maps/types";
 import { getTripPlan, saveTripPlan, type SavedTripPlan } from "@/lib/api";
 import { notify } from "@/lib/notifications";
-import { findSamplePlace, listPlaceCategories, searchPlaceCategory } from "@/components/maps/search-api";
+import { findSamplePlace } from "@/components/maps/search-api";
 
 const pecs: MapPoint = { id: "pecs", label: "Pécs", coordinates: [18.23, 46.07] };
 const budapest: MapPoint = { id: "budapest", label: "Budapest", coordinates: [19.04, 47.49] };
@@ -25,15 +25,14 @@ vi.mock("@/components/maps/place-search", () => ({
 }));
 
 vi.mock("@/components/maps/map-canvas", () => ({
-  MapCanvas: ({ cameraCommand, onMapClick, onPlaceSelect, onSelect, onViewportChange, points, discoveryPoints }: MapCanvasProps) => (
+  MapCanvas: ({ cameraCommand, onMapClick, onPlaceSelect, onSelect, points, placeCategory }: MapCanvasProps) => (
     <section aria-label="Teszt térkép">
       <output aria-label="Térképnézet">{JSON.stringify(cameraCommand)}</output>
-      <button type="button" onClick={() => onViewportChange?.([18, 46, 19, 47])}>Térképterület megadása</button>
+      <output aria-label="Térképszűrő">{placeCategory ?? "all"}</output>
       <button type="button" disabled={!onPlaceSelect} onClick={() => onPlaceSelect?.(gallery)}>Zsolnay jelölő</button>
       {onMapClick && <button type="button" onClick={() => onMapClick([380, 46.075])}>Üres térképpont</button>}
       <button type="button" disabled={!onPlaceSelect} onClick={() => onPlaceSelect?.({ ...square, id: "poi:square" })}>Széchenyi jelölő</button>
       {points.map((point) => <button type="button" key={point.id} onClick={() => onSelect(point.id)}>Tervezett: {point.label}</button>)}
-      {discoveryPoints?.map((point) => <button type="button" key={point.id} onClick={() => onPlaceSelect?.(point)}>Találat: {point.label}</button>)}
     </section>
   ),
 }));
@@ -42,7 +41,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/api", () => ({ createTrip: vi.fn(), getTripPlan: vi.fn(), saveTripPlan: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
-vi.mock("@/components/maps/search-api", () => ({ findSamplePlace: vi.fn(), searchPlaceCategory: vi.fn(), listPlaceCategories: vi.fn() }));
+vi.mock("@/components/maps/search-api", () => ({ findSamplePlace: vi.fn() }));
 
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
@@ -57,9 +56,9 @@ function savedTrip(start = date, end = start): SavedTripPlan {
 }
 
 describe("V25: kirándulástervező", () => {
-  it.each(["", "pk.test"])("V31: development can save manual lodging and times with token %j", async (token) => {
+  it.each(["", "test-key"])("V31: development can save manual lodging and times with token %j", async (token) => {
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", token);
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", token);
     const trip = savedTrip();
     const lodging = { label: "Belvárosi apartman", checkInTime: "15:00", checkOutTime: "10:00" };
     const updatedPlan = { ...trip.plan, lodging };
@@ -76,8 +75,7 @@ describe("V25: kirándulástervező", () => {
   });
 
   it("V31: chooses a mapped place or coordinate as lodging without adding a daily stop", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "pk.test");
-    vi.mocked(searchPlaceCategory).mockImplementation(async (category) => category === "lodging" ? [gallery] : []);
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
     const user = userEvent.setup();
     const date = "2026-11-18";
     render(<TripPlanner slug="pecs-2026-11" initialSaved={{
@@ -86,12 +84,11 @@ describe("V25: kirándulástervező", () => {
     }} />);
     const pick = button("Szállás kiválasztása a térképen");
     await user.click(button("Múzeumok"));
-    await user.click(button("Térképterület megadása"));
     await user.click(pick);
     expect(button("Szállások")).toHaveAttribute("aria-pressed", "true");
     expect(button("Múzeumok")).toBeDisabled();
-    await user.click(await screen.findByRole("button", { name: "Találat: Zsolnay Negyed" }));
-    expect(searchPlaceCategory).toHaveBeenCalledWith("lodging", [18, 46, 19, 47], "pk.test", expect.any(AbortSignal));
+    expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("lodging");
+    await user.click(button("Zsolnay jelölő"));
     expect(screen.getByRole("textbox", { name: "Szállás keresése" })).toHaveValue(gallery.label);
     expect(pick).toHaveAttribute("aria-pressed", "false");
     expect(button("Múzeumok")).toHaveAttribute("aria-pressed", "true");
@@ -109,7 +106,7 @@ describe("V25: kirándulástervező", () => {
   });
 
   it("V31: opens the map centered on the saved lodging independently of daily stops", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "pk.test");
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
     const user = userEvent.setup();
     const date = "2026-11-18";
     const lodging = { id: "hotel", label: "Pécsi Hotel", coordinates: [18.225, 46.074] } satisfies MapPoint;
@@ -155,39 +152,37 @@ describe("V25: kirándulástervező", () => {
     expect(button("Terv mentése")).toBeEnabled();
   });
 
-  it("searches the visible map when a category is selected, cancels stale results, and keeps the itinerary", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "pk.test");
-    let finishOld!: (points: MapPoint[]) => void;
-    vi.mocked(searchPlaceCategory).mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; }))
-      .mockResolvedValue([square, gallery]);
-    vi.mocked(listPlaceCategories).mockResolvedValue([{ id: "parking_lot", label: "Parkoló" }]);
+  it("V27: applies map filters directly and keeps the itinerary", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
     const user = userEvent.setup();
-    render(<TripPlanner slug="pecs-2026-11" initialSaved={savedTrip()} />);
-    await user.click(button("Térképterület megadása"));
+    render(<TripPlanner slug="pecs-2026-11" initialSaved={savedTrip(date, "2026-11-19")} />);
     await user.click(button("Széchenyi tér"));
     await user.click(button("Hozzáadás ehhez a naphoz"));
 
     await user.click(button("Múzeumok"));
-    await waitFor(() => expect(searchPlaceCategory).toHaveBeenCalledWith("museum", [18, 46, 19, 47], "pk.test", expect.any(AbortSignal)));
-    const oldSignal = vi.mocked(searchPlaceCategory).mock.calls[0][3];
+    expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("museum");
     await user.click(button("Továbbiak"));
     await user.selectOptions(await screen.findByRole("combobox", { name: "Kategória" }), "parking_lot");
-    expect(oldSignal.aborted).toBe(true);
-    expect(await screen.findByRole("button", { name: "Találat: Zsolnay Negyed" })).toBeVisible();
-    await act(async () => finishOld([{ ...gallery, id: "stale", label: "Régi találat" }]));
-    expect(screen.queryByRole("button", { name: "Találat: Régi találat" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Találat: Széchenyi tér" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("parking_lot");
     expect(button("Tervezett: Széchenyi tér")).toBeVisible();
-    await user.click(button("Találat: Zsolnay Negyed"));
+    await user.click(button("Múzeumok"));
+    await user.click(button("Zsolnay jelölő"));
     await user.click(button("Hozzáadás ehhez a naphoz"));
     expect(dayList(1)).toHaveTextContent("Zsolnay Negyed");
+    await user.click(dayButton(2));
+    expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("museum");
+    await user.click(dayButton(1));
     await user.click(button("Összes"));
+    expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("all");
     expect(button("Tervezett: Zsolnay Negyed")).toBeVisible();
+    await user.click(button("A nap összes helye"));
+    expect(screen.getByLabelText("Térképnézet")).toHaveTextContent('"type":"fit"');
   });
   it("adds search and map picks explicitly, prevents same-day duplicates, and keeps each day ordered independently", async () => {
     const user = userEvent.setup();
     render(<TripPlanner slug="pecs-2026-11" initialSaved={savedTrip(date, "2026-11-19")} />);
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent("[18.23,46.07]");
+    expect(screen.getByLabelText("Térképnézet")).toHaveTextContent('"zoom":14');
     expect(screen.getByRole("group", { name: "Napválasztó" })).toHaveTextContent("1. nap / 2");
 
     await user.click(button("Széchenyi tér"));
@@ -237,7 +232,7 @@ describe("V25: kirándulástervező", () => {
   });
 
   it.each(["mouse", "touch"])("reorders by the drag handle with %s input and lets the user toggle place details", async (pointerType) => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "pk.test");
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
     vi.mocked(findSamplePlace).mockResolvedValue({ ...gallery, address: "Pécs, Zsolnay Vilmos utca", info: { rating: 4.8 } });
     const user = userEvent.setup();
     render(<TripPlanner slug="pecs-2026-11" initialSaved={savedTrip()} />);
@@ -265,11 +260,12 @@ describe("V25: kirándulástervező", () => {
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Zsolnay Negyed");
     expect(within(screen.getByRole("region", { name: "Teszt térkép" })).getAllByRole("button", { name: /^Tervezett/ })[0]).toHaveTextContent("Zsolnay Negyed");
     const preview = screen.getByRole("region", { name: "Kiválasztott hely" });
+    expect(findSamplePlace).not.toHaveBeenCalled();
+    await user.click(button("Zsolnay Negyed"));
     expect(await within(preview).findByText("4,8", { exact: true })).toBeVisible();
     expect(preview).toHaveTextContent("Pécs, Zsolnay Vilmos utca");
     expect(findSamplePlace).toHaveBeenCalledTimes(1);
 
-    await user.click(button("Zsolnay Negyed"));
     const details = within(list).getByRole("region", { name: "Zsolnay Negyed adatai" });
     expect(button("Zsolnay Negyed")).toHaveAccessibleDescription(/4,8/);
     expect(details).toHaveTextContent("Pécs, Zsolnay Vilmos utca");
@@ -279,6 +275,23 @@ describe("V25: kirándulástervező", () => {
     expect(findSamplePlace).toHaveBeenCalledTimes(1);
     await user.click(within(list).getByRole("button", { name: "Széchenyi tér", exact: true }));
     expect(within(list).getByRole("button", { name: "Széchenyi tér", exact: true })).toHaveAccessibleDescription(/4,5/);
+  });
+
+  it("V26: distinguishes a place with no provider match and reuses the result", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
+    vi.mocked(findSamplePlace).mockResolvedValue(null);
+    const trip = savedTrip();
+    trip.plan.days = [{ date, stops: [{ id: gallery.id, label: gallery.label, coordinates: gallery.coordinates }] }];
+    render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
+    const user = userEvent.setup();
+    const place = within(dayList(1)).getByRole("button", { name: gallery.label });
+    expect(findSamplePlace).not.toHaveBeenCalled();
+    await user.click(place);
+    const details = within(dayList(1)).getByRole("region", { name: `${gallery.label} adatai` });
+    expect(await within(details).findByRole("status")).toHaveTextContent("nincs további elérhető adat");
+    await user.click(place);
+    await user.click(place);
+    expect(findSamplePlace).toHaveBeenCalledTimes(1);
   });
 });
 

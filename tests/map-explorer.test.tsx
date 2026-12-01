@@ -30,11 +30,11 @@ describe("V18: map explorer state", () => {
     expect(mock.props?.selectedId).toBe(selected); expect(mock.props?.cameraCommand).toBe(camera);
     fireEvent.click(screen.getByRole("button", { name: "Saját hely 1 eltávolítása" })); expect(mock.props?.points).toHaveLength(2);
     expect(mock.props?.selectedId).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Műhold" })); expect(mock.props?.basemap).toBe("satellite");
+    fireEvent.click(screen.getByRole("button", { name: "Kontrasztos" })); expect(mock.props?.basemap).toBe("contrast");
     fireEvent.click(screen.getByRole("button", { name: "Összes pont mutatása" })); expect(mock.props?.cameraCommand).toMatchObject({ type: "fit", coordinates: expect.any(Array) });
     fireEvent.click(screen.getByRole("button", { name: "Alaphelyzet" }));
     expect(mock.props?.selectedId).toBeUndefined(); expect(mock.props?.basemap).toBe("standard");
-    expect(mock.props?.cameraCommand).toEqual({ type: "view", view: { center: [19.0402, 47.4979], zoom: 11 } });
+    expect(mock.props?.cameraCommand).toEqual({ type: "view", view: { center: [19.053, 47.505], zoom: 12 } });
   });
   it("collapses the mobile panel", () => {
     render(<MapExplorer />); const toggle = screen.getByRole("button", { name: "Helyek (3)" });
@@ -50,22 +50,25 @@ describe("V18: map explorer state", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kávézó a térképen" })); expect(mock.props?.points).toHaveLength(4);
     fireEvent.click(screen.getByRole("button", { name: "Pont a térképen" })); expect(mock.props?.points[4].label).toBe("Saját hely 1");
   });
-  it("loads sample metadata on selection and reuses it for the current page", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "pk.test");
+  it("loads sample metadata on request and reuses it for the current page", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
     mock.findInfo.mockResolvedValue({ info: { rating: 4.6, priceLevel: "$$" } });
     render(<MapExplorer />);
     expect(mock.findInfo).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Hely megnyitása: Országház" })); });
+    fireEvent.click(screen.getByRole("button", { name: "Hely megnyitása: Országház" }));
+    expect(mock.findInfo).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Részletek betöltése" })));
     expect(screen.getByRole("region", { name: "Országház adatai" })).toHaveTextContent("4,6 / 5");
     fireEvent.click(screen.getByRole("button", { name: "Hely megnyitása: Országház" }));
     expect(mock.findInfo).toHaveBeenCalledOnce();
   });
   it("aborts sample metadata on reset and ignores late responses", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "pk.test");
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "test-key");
     let resolve!: (value: unknown) => void;
     mock.findInfo.mockImplementation(() => new Promise((done) => { resolve = done; }));
     render(<MapExplorer />);
     fireEvent.click(screen.getByRole("button", { name: "Hely megnyitása: Országház" }));
+    fireEvent.click(screen.getByRole("button", { name: "Részletek betöltése" }));
     expect(screen.getByText("Helyadatok betöltése…")).toBeInTheDocument();
     const signal = mock.findInfo.mock.calls[0][2] as AbortSignal;
     fireEvent.click(screen.getByRole("button", { name: "Alaphelyzet" })); expect(signal.aborted).toBe(true);

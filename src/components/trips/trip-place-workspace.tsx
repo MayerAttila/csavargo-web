@@ -1,23 +1,20 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import { HiOutlineCheck, HiOutlineListBullet, HiOutlineMap, HiOutlineMapPin, HiOutlinePlus } from "react-icons/hi2";
 import { MapCanvas } from "@/components/maps/map-canvas";
 import { isPublicMapToken } from "@/components/maps/map-errors";
-import { sameMapPlace } from "@/components/maps/map-poi";
+import type { MapPlaceCategory } from "@/components/maps/map-poi";
 import { PlaceInfoPanel } from "@/components/maps/place-info";
 import { PlaceSearch } from "@/components/maps/place-search";
-import type { PlaceCategory } from "@/components/maps/search-api";
-import type { MapBounds, MapCameraCommand, MapPoint } from "@/components/maps/types";
-import { lodgingCategory, TripCategoryFilters } from "./trip-category-filters";
+import type { MapCameraCommand, MapPoint } from "@/components/maps/types";
+import { TripCategoryFilters } from "./trip-category-filters";
 import { TripPlaceSummary } from "./trip-place-summary";
-import { useTripCategoryPlaces } from "./use-trip-category-places";
-import type { TripPlaceInfo } from "./use-trip-place-info";
+import type { PlaceDetails } from "@/components/maps/use-place-details";
 
 type Props = {
   token: string;
-  activeDay?: number;
   points: MapPoint[];
   lodging?: MapPoint;
-  candidate?: TripPlaceInfo;
+  candidate?: PlaceDetails;
   selectedId?: string;
   camera?: MapCameraCommand;
   view: "map" | "list";
@@ -25,6 +22,7 @@ type Props = {
   onLodgingPick?: (point: MapPoint) => void;
   onCancelLodgingPick: () => void;
   onSelect: (point: MapPoint) => void;
+  onFitPoints: () => void;
   onAdd?: () => void;
 };
 
@@ -34,21 +32,12 @@ const views = [
 ] as const;
 const emptyPoints: MapPoint[] = [];
 
-export function TripPlaceWorkspace({ token, activeDay, points, lodging, candidate, selectedId, camera, view, onViewChange,
-  onLodgingPick, onCancelLodgingPick, onSelect, onAdd }: Props) {
-  const [category, setCategory] = useState<PlaceCategory | null>(null);
-  const [bounds, setBounds] = useState<MapBounds>();
+export function TripPlaceWorkspace({ token, points, lodging, candidate, selectedId, camera, view, onViewChange,
+  onLodgingPick, onCancelLodgingPick, onSelect, onFitPoints, onAdd }: Props) {
+  const [category, setCategory] = useState<MapPlaceCategory>();
   const showFilters = view === "map" && isPublicMapToken(token);
-  const mapCategory = onLodgingPick ? lodgingCategory : category;
-  const categoryId = showFilters ? mapCategory?.id : undefined;
+  const mapCategory = onLodgingPick ? "lodging" : category;
   const mapPoints = onLodgingPick ? emptyPoints : points;
-  const { current: results, retry } = useTripCategoryPlaces(categoryId, bounds, token);
-  const resultCount = results?.points?.length;
-  const discoveryPoints = useMemo(() => results?.points?.filter((result) =>
-    !mapPoints.some((point) => sameMapPlace(result, point))), [results, mapPoints]);
-  const updateBounds = useCallback((next: MapBounds | undefined) => {
-    setBounds((current) => next && current?.every((value, index) => value === next[index]) ? current : next);
-  }, []);
   const selectOnMap = onLodgingPick ?? onSelect;
 
   return <section aria-label="Helyek kiválasztása" className="min-w-0 space-y-3 rounded-2xl border border-border/80 bg-surface p-3 shadow-sm sm:p-4">
@@ -60,12 +49,16 @@ export function TripPlaceWorkspace({ token, activeDay, points, lodging, candidat
         </button>)}
       </div>
       <div className="min-w-0 flex-[1_1_15rem]">
-        <PlaceSearch key={activeDay} token={token} onSelect={onSelect} label="Látnivaló keresése" />
+        <PlaceSearch token={token} onSelect={onSelect} label="Látnivaló keresése" />
       </div>
     </div>
     {showFilters && <fieldset disabled={Boolean(onLodgingPick)} className="min-w-0">
-      <TripCategoryFilters token={token} selected={mapCategory} onSelect={setCategory} />
+      <TripCategoryFilters selected={mapCategory} onSelect={setCategory} />
     </fieldset>}
+    {showFilters && mapPoints.length > 0 && <button type="button" onClick={onFitPoints}
+      className="flex min-h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-semibold hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-brand">
+      <HiOutlineMapPin aria-hidden="true" className="size-4" /> A nap összes helye
+    </button>}
     {onLodgingPick && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand/10 px-3 py-2 text-sm">
       <p role="status">Kattints a szállásra vagy a helyére a térképen.</p>
       <button type="button" onClick={onCancelLodgingPick}
@@ -81,18 +74,10 @@ export function TripPlaceWorkspace({ token, activeDay, points, lodging, candidat
             id: `lodging:${lng},${latitude}`, label: "Térképen megjelölt szállás", coordinates: [lng, latitude],
           });
         } : undefined}
-        onViewportChange={updateBounds} discoveryPoints={discoveryPoints} selectedDiscoveryId={candidate?.point.id}
-        showLodgingLabels={categoryId === lodgingCategory.id}
-        hideBasemapPlaces={Boolean(categoryId)}
+        placeCategory={mapCategory}
         missingTokenHint="Az úti cél és a látnivalók kereséséhez be kell állítani a térképszolgáltatást."
         className="h-[46svh] min-h-72 lg:h-[clamp(24rem,55svh,44rem)]" />
     </div>
-    {categoryId && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <p role="status">{!bounds ? "A kategóriakereséshez be kell töltődnie a térképnek."
-        : results?.error ?? (resultCount === undefined ? "Közeli helyek keresése…"
-          : resultCount ? `${resultCount} találat a térképen` : "Nincs találat ezen a térképterületen.")}</p>
-      {results?.error && <button type="button" className="rounded px-1 font-semibold text-brand focus-visible:outline-2" onClick={retry}>Újrapróbálás</button>}
-    </div>}
     {view === "list" && <section aria-label="A nap helyei" className="min-h-72 space-y-3 rounded-xl border border-border/70 bg-background/55 p-4">
       <h2 className="text-sm font-semibold">A nap helyei</h2>
       {points.length ? <ol className="grid gap-2 xl:grid-cols-2">
@@ -108,6 +93,8 @@ export function TripPlaceWorkspace({ token, activeDay, points, lodging, candidat
         </li>)}
       </ol> : <p className="text-sm text-muted-foreground">A kiválasztott naphoz még nincs hozzáadott hely.</p>}
     </section>}
+    {(points.some(({ id }) => id.startsWith("geoapify:")) || candidate?.point.id.startsWith("geoapify:")) &&
+      <p className="text-xs text-muted-foreground"><a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Powered by Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>}
     {candidate && <section aria-label="Kiválasztott hely" className="space-y-3 rounded-xl border border-border/80 bg-surface-alt/50 p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/12 text-brand">

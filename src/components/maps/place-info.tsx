@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { HiOutlineBanknotes, HiOutlineChevronRight, HiOutlineClock, HiOutlineGlobeAlt, HiOutlinePhone, HiOutlineStar } from "react-icons/hi2";
 import { formatOpeningHours, formatOpeningHoursForDay } from "./place-metadata";
+import { useSearchPaused } from "./search-cooldown";
 import type { MapPoint, OpeningPeriod } from "./types";
 
-export type PlaceInfoStatus = "loading" | "error";
+export type PlaceInfoStatus = "loading" | "error" | "empty";
 type Layout = "stack" | "grid";
 const ratingFormat = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 2 });
 
@@ -31,9 +32,10 @@ function InfoField({ label, children }: { label: ReactNode; children: ReactNode 
   </div>;
 }
 
-export function PlaceInfoPanel({ point, status, onRetry, layout = "stack", className }: {
-  point: MapPoint; status?: PlaceInfoStatus; onRetry: () => void; layout?: Layout; className?: string;
+export function PlaceInfoPanel({ point, status, onLoad, onRetry, layout = "stack", className }: {
+  point: MapPoint; status?: PlaceInfoStatus; onLoad?: () => void; onRetry?: () => void; layout?: Layout; className?: string;
 }) {
+  const paused = useSearchPaused();
   const info = point.info;
   const isGrid = layout === "grid";
   const panelClass = className ?? (isGrid ? "mx-3 border-t border-border/70 py-3" : "mx-3 border-t border-brand/15 pb-4 pt-3");
@@ -44,13 +46,14 @@ export function PlaceInfoPanel({ point, status, onRetry, layout = "stack", class
   return <section aria-label={`${point.label} adatai`} className={`${panelClass} @container text-xs text-foreground`}>
     {point.address && (!isGrid || status) && <p className="mb-3 wrap-break-word leading-relaxed text-muted-foreground">{point.address}</p>}
     {status === "loading" ? <p role="status" className="text-muted-foreground">Helyadatok betöltése…</p>
-      : status === "error" ? <button type="button" onClick={onRetry} className="min-h-10 rounded-lg px-2 text-brand hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand">Helyadatok újrapróbálása</button>
+      : status === "error" ? <button type="button" disabled={paused} onClick={onRetry} className="min-h-10 rounded-lg px-2 text-brand hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand">Helyadatok újrapróbálása</button>
+      : status === "empty" ? <p role="status" className="text-muted-foreground">Ehhez a helyhez nincs további elérhető adat.</p>
       : isGrid ? <>
         <dl className="grid items-start gap-x-6 gap-y-3 @min-[15rem]:grid-cols-2">
           <InfoField label="Cím">{point.address ?? "Nincs adat"}</InfoField>
           <InfoField label={<><HiOutlinePhone aria-hidden="true" className="size-3.5 shrink-0" />Telefon</>}>{info?.phone ?? "Nincs adat"}</InfoField>
           <InfoField label="Árszint">{price}</InfoField>
-          <InfoField label="Nyitvatartás">{info?.openingHours?.length ? <OpeningHours hours={info.openingHours} layout={layout} /> : "Nincs adat"}</InfoField>
+          <InfoField label="Nyitvatartás">{info?.openingHours?.length ? <OpeningHours hours={info.openingHours} layout={layout} /> : info?.openingHoursText ?? "Nincs adat"}</InfoField>
         </dl>
         {info?.website && <a href={info.website} target="_blank" rel="noopener noreferrer"
           className="mt-3 inline-flex min-h-8 items-center gap-1.5 rounded text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand">
@@ -62,7 +65,7 @@ export function PlaceInfoPanel({ point, status, onRetry, layout = "stack", class
           <div className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-muted-foreground"><HiOutlineStar aria-hidden="true" className="size-4" />Értékelés</dt><dd>{info?.rating !== undefined ? `${ratingFormat.format(info.rating)} / 5` : "Nincs adat"}</dd></div>
           <div className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-muted-foreground"><HiOutlineBanknotes aria-hidden="true" className="size-4" />Árszint</dt><dd>{price}</dd></div>
         </dl>
-        {info?.openingHours?.length ? <OpeningHours hours={info.openingHours} layout={layout} /> : <p className="mt-3 flex justify-between gap-2"><span className="flex items-center gap-2 text-muted-foreground"><HiOutlineClock aria-hidden="true" className="size-4" />Nyitvatartás</span><span>Nincs adat</span></p>}
+        {info?.openingHours?.length ? <OpeningHours hours={info.openingHours} layout={layout} /> : <p className="mt-3 flex justify-between gap-2"><span className="flex items-center gap-2 text-muted-foreground"><HiOutlineClock aria-hidden="true" className="size-4" />Nyitvatartás</span><span>{info?.openingHoursText ?? "Nincs adat"}</span></p>}
         {(info?.phone || info?.website) && <div className="mt-3 flex items-center justify-between gap-2">
           {info.phone && <p className="flex min-w-0 items-center gap-2">
             <HiOutlinePhone aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -73,5 +76,6 @@ export function PlaceInfoPanel({ point, status, onRetry, layout = "stack", class
             className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-brand transition-colors hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand"><HiOutlineGlobeAlt aria-hidden="true" className="size-4" /></a>}
         </div>}
       </>}
+    {onLoad && <button type="button" disabled={paused} onClick={onLoad} className="mt-3 min-h-10 rounded-lg px-2 text-brand hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand">Részletek betöltése</button>}
   </section>;
 }

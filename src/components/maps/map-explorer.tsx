@@ -5,9 +5,7 @@ import { notify } from "@/lib/notifications";
 import { MapCanvas } from "./map-canvas";
 import { PlaceSearch } from "./place-search";
 import { PlaceList } from "./place-list";
-import type { PlaceInfoStatus } from "./place-info";
-import { findSamplePlace } from "./search-api";
-import { isPublicMapToken, mapErrorMessage } from "./map-errors";
+import { usePlaceDetails } from "./use-place-details";
 import { sameMapPlace } from "./map-poi";
 import { BUDAPEST_VIEW, type Coordinates, type MapBasemap, type MapCameraCommand, type MapPoint } from "./types";
 
@@ -25,34 +23,16 @@ export function MapExplorer() {
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand>();
   const [panelOpen, setPanelOpen] = useState(true);
   const [locating, setLocating] = useState(false);
-  const [infoStates, setInfoStates] = useState<Record<string, PlaceInfoStatus | undefined>>({});
-  const infoRequest = useRef<AbortController | null>(null);
   const manualCount = useRef(0);
   const locationVersion = useRef(0);
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
-  useEffect(() => () => { locationVersion.current++; infoRequest.current?.abort(); }, []);
-
-  async function loadInfo(point: MapPoint) {
-    const controller = new AbortController(); infoRequest.current = controller;
-    setInfoStates((current) => ({ ...current, [point.id]: "loading" }));
-    try {
-      const match = await findSamplePlace(point, token, controller.signal);
-      if (controller.signal.aborted) return;
-      setPoints((current) => current.map((item) => item.id === point.id ? { ...item, address: item.address ?? match?.address, info: match?.info ?? {} } : item));
-      setInfoStates((current) => ({ ...current, [point.id]: undefined }));
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setInfoStates((current) => ({ ...current, [point.id]: "error" }));
-      notify.error(mapErrorMessage(error), { id: "place-info" });
-    }
-  }
+  const token = process.env.NEXT_PUBLIC_GEOAPIFY_MAP_KEY ?? "";
+  const { getDetails, clear } = usePlaceDetails(token);
+  useEffect(() => () => { locationVersion.current++; }, []);
 
   function addPoint(point: MapPoint) {
-    infoRequest.current?.abort();
     setPoints((current) => [...current.filter((item) => item.id !== point.id), point]);
     setSelectedId(point.id); setPanelOpen(true);
     setCameraCommand({ type: "view", view: { center: point.coordinates, zoom: 14 } });
-    if (point.source === "map" && !point.info && isPublicMapToken(token)) void loadInfo(point);
   }
   function addManual(coordinates: Coordinates) {
     manualCount.current++;
@@ -61,10 +41,8 @@ export function MapExplorer() {
   function select(id: string) {
     const point = points.find((item) => item.id === id);
     if (!point) return;
-    infoRequest.current?.abort();
     setSelectedId(id); setPanelOpen(true);
     setCameraCommand({ type: "view", view: { center: point.coordinates, zoom: 14 } });
-    if ((point.source === "sample" || point.source === "map") && !point.info && isPublicMapToken(token)) void loadInfo(point);
   }
   function selectMapPlace(point: MapPoint) {
     const existing = points.find((item) => sameMapPlace(item, point));
@@ -72,12 +50,11 @@ export function MapExplorer() {
     else addPoint(point);
   }
   function remove(id: string) {
-    if (selectedId === id) infoRequest.current?.abort();
     setPoints((current) => current.filter((point) => point.id !== id));
     setSelectedId((current) => current === id ? undefined : current);
   }
   function reset() {
-    infoRequest.current?.abort(); setInfoStates({});
+    clear();
     locationVersion.current++; setLocating(false); manualCount.current = 0;
     setPoints(SAMPLE_POINTS); setSelectedId(undefined); setBasemap("standard");
     setCameraCommand({ type: "view", view: BUDAPEST_VIEW });
@@ -104,7 +81,7 @@ export function MapExplorer() {
     </header>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div role="group" aria-label="Térképtípus" className="flex rounded-xl border border-border bg-surface p-1">
-        {([ ["standard", "Térkép"], ["satellite", "Műhold"] ] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={basemap === value} onClick={() => setBasemap(value)} className={`min-h-9 rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${basemap === value ? "bg-brand/10 text-brand" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+        {([ ["standard", "Térkép"], ["contrast", "Kontrasztos"] ] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={basemap === value} onClick={() => setBasemap(value)} className={`min-h-9 rounded-lg px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${basemap === value ? "bg-brand/10 text-brand" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={actionClass} disabled={!points.length} onClick={() => setCameraCommand({ type: "fit", coordinates: points.map((point) => point.coordinates) })}><HiOutlineArrowsPointingOut aria-hidden="true" className="size-4" />Összes pont mutatása</button>
@@ -121,7 +98,7 @@ export function MapExplorer() {
         </button>
         <div id="explorer-places" className={`${panelOpen ? "block" : "hidden"} space-y-5 p-4 lg:block`}>
           <PlaceSearch token={token} onSelect={addPoint} />
-          <PlaceList points={points} selectedId={selectedId} onSelect={select} onRemove={remove} infoStates={infoStates} />
+          <PlaceList points={points} selectedId={selectedId} onSelect={select} onRemove={remove} getDetails={getDetails} />
         </div>
       </aside>
     </div>

@@ -53,14 +53,14 @@ export function CompanionCard(props: Props) {
         </>
       ) : pendingAction && (
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-          {variant === "incoming" && <button type="button" disabled={disabled} aria-label={`Elfogadás: ${name}`}
-            onClick={props.onAccept} className={`${button} border-transparent bg-action text-white hover:bg-action-hover`}>
-            <HiCheck aria-hidden="true" className="size-4" /> Elfogadás
-          </button>}
           <button type="button" disabled={disabled} aria-label={`${pendingAction.action}: ${name}`} onClick={props.onRemove}
             className={`${button} border-border bg-surface text-foreground hover:bg-surface-alt`}>
             <pendingAction.icon aria-hidden="true" className="size-4" /> {pendingAction.action}
           </button>
+          {variant === "incoming" && <button type="button" disabled={disabled} aria-label={`Elfogadás: ${name}`}
+            onClick={props.onAccept} className={`${button} border-transparent bg-action text-white hover:bg-action-hover`}>
+            <HiCheck aria-hidden="true" className="size-4" /> Elfogadás
+          </button>}
         </div>
       )}
     </article>

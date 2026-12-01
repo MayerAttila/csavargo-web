@@ -48,14 +48,14 @@ describe("place information", () => {
   });
   it("rejects nearby name mismatches and identically named places far from a sample", async () => {
     const point = { id: "sample", label: "Országház", address: "Budapest, Kossuth Lajos tér 1–3.", coordinates: [19.0452, 47.507] as [number, number] };
-    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: [{ name: "Más hely", mapbox_id: "other" }] }) });
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: [{ name: "Más hely", place_id: "other" }] }) });
     vi.stubGlobal("fetch", fetchMock);
     try {
-      expect(await findSamplePlace(point, "pk.test", new AbortController().signal)).toBeNull(); expect(fetchMock).toHaveBeenCalledOnce();
-      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("q")).toBe("Országház Budapest");
-      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: [{ name: "Országház", mapbox_id: "wrong-location" }] }) });
-      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ features: [{ geometry: { type: "Point", coordinates: [20, 48] }, properties: { mapbox_id: "wrong-location", name: "Országház" } }] }) });
-      expect(await findSamplePlace(point, "pk.test", new AbortController().signal)).toBeNull();
+      expect(await findSamplePlace(point, "test-key", new AbortController().signal)).toBeNull(); expect(fetchMock).toHaveBeenCalledOnce();
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).query).toBe("Országház Budapest");
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: [{ name: "Országház", place_id: "wrong-location" }] }) });
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ features: [{ geometry: { type: "Point", coordinates: [20, 48] }, properties: { place_id: "wrong-location", name: "Országház" } }] }) });
+      expect(await findSamplePlace(point, "test-key", new AbortController().signal)).toBeNull();
     } finally { vi.unstubAllGlobals(); }
   });
 });

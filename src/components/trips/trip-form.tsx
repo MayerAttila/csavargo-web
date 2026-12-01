@@ -13,7 +13,7 @@ import { restorePoint, storedPoint } from "./trip-point";
 
 export function TripForm({ trip }: { trip?: SavedTripPlan }) {
   const router = useRouter();
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
+  const token = process.env.NEXT_PUBLIC_GEOAPIFY_MAP_KEY ?? "";
   const requestId = useRef<string | null>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
   const confirmationTitle = useId();

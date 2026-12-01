@@ -5,7 +5,7 @@ belépés, opcionális e-mail-megerősítés, jelszó-visszaállítás és véde
 Az utazásszervező funkciók még fejlesztés alatt állnak.
 
 ## Stack
-Next.js 16, React 19, TypeScript, Tailwind CSS 4 (custom UI), React Icons, React Hot Toast, MUI X Charts, TanStack Query és Mapbox.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4 (custom UI), React Icons, React Hot Toast, MUI X Charts, TanStack Query és MapLibre GL JS.
 
 ## Local setup
 ```bash
@@ -88,20 +88,17 @@ A szerver nyers belső hibaüzenete nem kerül a felületre.
 
 ## Térképes próbaoldal
 
-A belépés után elérhető `/terkep` oldal a Mapbox-integráció kipróbálására szolgál.
+A belépés után elérhető `/terkep` oldal a Geoapify-integráció kipróbálására szolgál.
 A pontok kizárólag memóriában élnek; frissítéskor a három budapesti mintapont tér vissza.
 Kereshetsz városra, címre vagy látnivalóra, kattintással saját pontot vehetsz fel, válthatsz
-normál/műholdas nézet között, és gombnyomásra lekérheted a saját helyzetedet.
+normál/kontrasztos nézet között, és gombnyomásra lekérheted a saját helyzetedet.
 A normál térkép követi a világos/sötét témát. A térkép 2D; útvonaltervezés még nincs.
 
 A térképen látható látnivalók és üzletek feliratára/ikonjára kattintva az adott hely kerül kijelölésre,
 névvel és elérhető részletekkel. A már felvett hely nem duplázódik. Csak üres térképfelületre kattintva
-készül „Saját hely” pont. A normál stílus a Standard `poi` featuresetet, a műholdas a POI-címkerétegeket használja.
+készül „Saját hely” pont. A térkép a vektorstílus POI-címkerétegeit használja.
 
-Az `.env.local` fájlban állítsd be a `NEXT_PUBLIC_MAPBOX_TOKEN` változót egy saját **nyilvános `pk.*`**
-Mapbox-tokenre. Titkos `sk.*` token nem kerülhet a frontendbe. A Mapbox-fiókban korlátozd az engedélyezett
-URL-eket a használt fejlesztői és éles webcímekre; a fejlesztői localhost/LAN-címet is add hozzá, ha használod.
-A tokennek térképstílusokhoz/fontokhoz és a Search Box szolgáltatáshoz kell hozzáférnie.
+Az `.env.local` fájl `NEXT_PUBLIC_GEOAPIFY_MAP_KEY` értéke legyen egy külön, a fejlesztői és éles webcímekre korlátozott böngészős Geoapify-kulcs. A Fastify API külön kulccsal intézi a helykeresést. A web szerveren a `MAP_RENDER_ENABLED=false` szünetelteti az új térképek indítását.
 Változtatás után indítsd újra a fejlesztői szervert; éles kiadásnál új build szükséges.
 Token nélkül a helylista kipróbálható, a térkép beállításra váró állapotot mutat.
 
@@ -111,26 +108,21 @@ A közös elemek a `src/components/maps` mappában vannak:
 - `MapPoint`: stabil `id`, `label`, `[longitude, latitude]`, opcionális `address` és `source`.
 - `PlaceSearch`, `PlaceList`: külön is beépíthető kezelőfelület; törlés közvetlenül a helylista soraiban.
 - `PlaceInfoPanel`: a kijelölt sor alatt cím, kategória, értékelés, relatív árszint, heti nyitvatartás,
-  weboldal és telefon, amennyiben a Mapbox visszaadja. Hiányzó adat nem kap kitalált értéket.
+  weboldal és telefon, amennyiben a szolgáltató visszaadja. Hiányzó adat nem kap kitalált értéket.
 
-A keresés már a részletes `visit,venue` metaadatokat is kéri. A mintapontok adatait csak kattintáskor
-keressük meg, pontos névegyezéssel és legfeljebb 500 méteres távolsággal; a találat csak az aktuális
-oldal memóriájában marad. Saját koordinátaponthoz nem társítunk automatikusan egy közeli üzletet.
+A Geoapify helyrészleteit gombnyomásra kérjük le. A mintapontoknál pontos névegyezést és legfeljebb 500 méteres távolságot várunk. A lekért részletek az aktuális oldal memóriájában maradnak.
 Az árszint `$`–`$$$$` jelölés, nem konkrét belépőjegyár vagy forintbecslés; a szolgáltató adatlefedettsége helyenként eltér.
 - `MapExplorer`: kizárólag a próbaoldal állapota, mintapontjai és gombjai.
 
 A befogadó komponens kezeli a pontokat és a kijelölést. A `MapCanvas` `cameraCommand` új objektummal
 ismételhető `view` vagy `fit` kamerakérést fogad. A téma/stílusváltás megőrzi a kamerát és a pontokat;
 a komponens a konténerméretet is figyeli, és kilépéskor felszabadítja az erőforrásokat.
-A Mapbox vendor CSS a root layoutban van, saját stílusok kizárólag Tailwind utilityk.
+A MapLibre CSS a root layoutban van, saját stílusok kizárólag Tailwind utilityk.
 
-A kereső a [Search Box API](https://docs.mapbox.com/api/search/search-box/) `suggest`/`retrieve`
-végpontjait használja, magyar nyelvvel, 350 ms késleltetéssel és session-tokenekkel.
-A szolgáltató eredményei ideiglenes használatúak: nem kerülnek localStorage-ba, adatbázisba vagy query-cache-be.
-A [Mapbox Standard](https://docs.mapbox.com/map-styles/reference/standard/) stílus 3D objektumai ki vannak kapcsolva.
+A kereső a [Geoapify autocomplete API](https://apidocs.geoapify.com/docs/geocoding/address-autocomplete/) eredményeit kapja a saját API-tól magyar nyelven, 500 ms késleltetéssel. A kiválasztás a már visszakapott koordinátákat használja. Csak az útitervhez hozzáadott helyek mentett mezői kerülnek az adatbázisba.
 
-A unit tesztek mockolják a Mapbox motort és a hálózatot, ezért token nélkül futnak a CI-ben.
-Valódi tokennel ellenőrizd a térkép és keresés betöltését, a hely kiválasztását, a 2D/műholdas és témaváltást,
+A unit tesztek helyettesítik a MapLibre motort és a hálózatot, ezért token nélkül futnak a CI-ben.
+Valódi tokennel ellenőrizd a térkép és keresés betöltését, a hely kiválasztását, a normál/kontrasztos és témaváltást,
 a saját helyzetet, a billentyűzetes használatot, a sidebar átméretezést és a mobilos helypanelt.
 
 ## Ellenőrzési parancsok

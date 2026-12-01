@@ -6,6 +6,7 @@ export type PlaceInfo = {
   rating?: number;
   priceLevel?: "$" | "$$" | "$$$" | "$$$$";
   openingHours?: OpeningPeriod[];
+  openingHoursText?: string;
   phone?: string;
   website?: string;
   categories?: string[];
@@ -22,10 +23,11 @@ export type MapPoint = {
 };
 
 export type MapView = { center: Coordinates; zoom: number };
-export type MapBasemap = "standard" | "satellite";
+export type MapBasemap = "standard" | "contrast";
 // Each new object is a camera request, even when the destination is unchanged.
 export type MapCameraCommand =
   | { type: "view"; view: MapView }
   | { type: "fit"; coordinates: Coordinates[] };
 
-export const BUDAPEST_VIEW: MapView = { center: [19.0402, 47.4979], zoom: 11 };
+export const PLACE_OVERVIEW_ZOOM = 12;
+export const BUDAPEST_VIEW: MapView = { center: [19.053, 47.505], zoom: PLACE_OVERVIEW_ZOOM };

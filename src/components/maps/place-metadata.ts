@@ -6,6 +6,7 @@ const metadataSchema = z.object({
   rating: z.number().min(0).max(5).optional().catch(undefined),
   price_level: z.enum(["$", "$$", "$$$", "$$$$"]).optional().catch(undefined),
   open_hours: z.object({ periods: z.array(z.object({ open: timeSchema, close: timeSchema.optional() })).min(1) }).optional().catch(undefined),
+  opening_hours_text: z.string().trim().min(1).max(500).optional().catch(undefined),
   phone: z.string().trim().min(1).max(100).optional().catch(undefined),
   website: z.url().refine((url) => ["http:", "https:"].includes(new URL(url).protocol)).optional().catch(undefined),
 });
@@ -13,7 +14,7 @@ const metadataSchema = z.object({
 export function parsePlaceInfo(metadata: unknown, categories?: string[]): PlaceInfo {
   const result = metadataSchema.safeParse(metadata);
   const data = result.success ? result.data : {};
-  return { rating: data.rating, priceLevel: data.price_level, openingHours: data.open_hours?.periods, phone: data.phone, website: data.website, categories };
+  return { rating: data.rating, priceLevel: data.price_level, openingHours: data.open_hours?.periods, openingHoursText: data.opening_hours_text, phone: data.phone, website: data.website, categories };
 }
 
 const days = ["Vasárnap", "Hétfő", "Kedd", "Szerda", "Csütörtök", "Péntek", "Szombat"];

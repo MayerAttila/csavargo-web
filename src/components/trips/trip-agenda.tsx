@@ -3,7 +3,7 @@ import type { MapPoint } from "@/components/maps/types";
 import type { TripLodgingTimes, TripTravel, TripTravelLeg } from "@/lib/api";
 import { TripDayPlaces } from "./trip-day-places";
 import { calendarDay, dateInputValue, tripDateLabel, type TripDateRange } from "./trip-calendar";
-import type { GetTripPlaceInfo } from "./use-trip-place-info";
+import type { GetPlaceDetails } from "@/components/maps/use-place-details";
 import { TripTravelLegFields } from "./trip-travel-leg";
 
 type Props = {
@@ -17,7 +17,7 @@ type Props = {
   onSelect: (place: MapPoint) => void;
   onRemove?: (place: MapPoint) => void;
   onMove?: (id: string, index: number) => void;
-  getPlaceInfo: GetTripPlaceInfo;
+  getPlaceInfo: GetPlaceDetails;
 };
 
 export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, getPlaceInfo }: Props) {

@@ -1,8 +1,9 @@
 import { HiOutlineTrash } from "react-icons/hi2";
 import type { MapPoint } from "./types";
-import { PlaceInfoPanel, type PlaceInfoStatus } from "./place-info";
+import { PlaceInfoPanel } from "./place-info";
+import type { GetPlaceDetails } from "./use-place-details";
 
-export function PlaceList({ points, selectedId, onSelect, onRemove, infoStates }: { points: MapPoint[]; selectedId?: string; onSelect: (id: string) => void; onRemove: (id: string) => void; infoStates?: Record<string, PlaceInfoStatus | undefined> }) {
+export function PlaceList({ points, selectedId, onSelect, onRemove, getDetails }: { points: MapPoint[]; selectedId?: string; onSelect: (id: string) => void; onRemove: (id: string) => void; getDetails: GetPlaceDetails }) {
   return <div>
     <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Helyek <span className="ml-1 text-brand">{points.length}</span></h2>
     {points.length === 0 ? <p className="py-4 text-sm text-muted-foreground">Még nincs hely a listán. Keress rá egy helyre, vagy kattints a térképre.</p> :
@@ -19,7 +20,7 @@ export function PlaceList({ points, selectedId, onSelect, onRemove, infoStates }
           <HiOutlineTrash aria-hidden="true" className="size-4" />
         </button>
         </div>
-        {point.id === selectedId && <PlaceInfoPanel point={point} status={infoStates?.[point.id]} onRetry={() => onSelect(point.id)} />}
+        {point.id === selectedId && <PlaceInfoPanel {...getDetails(point)} />}
       </li>)}</ul>}
   </div>;
 }

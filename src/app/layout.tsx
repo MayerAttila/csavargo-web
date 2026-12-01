@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import "mapbox-gl/dist/mapbox-gl.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {

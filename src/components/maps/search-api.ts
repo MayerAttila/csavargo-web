@@ -1,13 +1,16 @@
 import { z } from "zod";
+import type { paths } from "@/generated/api";
 import type { MapBounds, MapPoint } from "./types";
+import { pauseMapSearch, searchCooldown } from "./search-cooldown";
 import { parsePlaceInfo } from "./place-metadata";
 
-const suggestionSchema = z.object({ mapbox_id: z.string(), name: z.string(), place_formatted: z.string().optional(), full_address: z.string().optional() });
+const suggestionSchema = z.object({ place_id: z.string(), name: z.string(), place_formatted: z.string().optional(), full_address: z.string().optional(), locality: z.string().optional(),
+  coordinates: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]).optional() });
 export type PlaceSuggestion = z.infer<typeof suggestionSchema>;
 const suggestionsSchema = z.object({ suggestions: z.array(suggestionSchema) });
 const featureSchema = z.object({
   geometry: z.object({ type: z.literal("Point"), coordinates: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]) }),
-  properties: z.object({ mapbox_id: z.string(), name: z.string(), full_address: z.string().optional(), place_formatted: z.string().optional(),
+  properties: z.object({ place_id: z.string(), name: z.string(), full_address: z.string().optional(), place_formatted: z.string().optional(),
     context: z.object({ place: z.object({ name: z.string() }).optional(), locality: z.object({ name: z.string() }).optional() }).optional().catch(undefined),
     metadata: z.unknown().optional(), poi_category: z.array(z.string()).optional().catch(undefined) }),
 });
@@ -16,35 +19,51 @@ export type PlaceCategory = { id: string; label: string };
 
 function toMapPoint(feature: z.infer<typeof featureSchema>): MapPoint {
   const properties = feature.properties;
-  return { id: `mapbox:${properties.mapbox_id}`, label: properties.name, coordinates: feature.geometry.coordinates,
+  const info = parsePlaceInfo(properties.metadata, properties.poi_category);
+  return { id: `geoapify:${properties.place_id}`, label: properties.name, coordinates: feature.geometry.coordinates,
     address: properties.full_address ?? properties.place_formatted, locality: properties.context?.place?.name ?? properties.context?.locality?.name,
-    source: "search", info: parsePlaceInfo(properties.metadata, properties.poi_category) };
+    source: "search", info: Object.values(info).some((value) => value !== undefined) ? info : undefined };
 }
 
-async function request(path: string, params: Record<string, string>, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(`https://api.mapbox.com/search/searchbox/v1/${path}?${new URLSearchParams(params)}`, { signal, cache: "no-store", credentials: "omit" });
-  if (!response.ok) throw Object.assign(new Error("MAPBOX_REQUEST_FAILED"), { status: response.status });
+type Endpoint = "/api/maps/suggest" | "/api/maps/retrieve" | "/api/maps/category" | "/api/maps/categories";
+type Payload<T extends Endpoint> = paths[T]["post"]["requestBody"]["content"]["application/json"];
+
+async function request<T extends Endpoint>(path: T, body: Payload<T>, signal: AbortSignal): Promise<unknown> {
+  const paused = searchCooldown();
+  if (paused) throw Object.assign(new Error("MAPBOX_REQUEST_FAILED"), { status: 429, code: paused.code });
+  const response = await fetch(path, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    signal, cache: "no-store", credentials: "same-origin",
+  });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => null);
+    if (response.status === 429) {
+      const seconds = Number(response.headers?.get("retry-after"));
+      pauseMapSearch(seconds > 0 ? seconds : 60, failure?.code);
+    }
+    throw Object.assign(new Error("MAPBOX_REQUEST_FAILED"), { status: response.status, code: failure?.code });
+  }
   return response.json();
 }
 
-export async function suggestPlaces(query: string, token: string, session: string, signal: AbortSignal, proximity?: string): Promise<PlaceSuggestion[]> {
-  const data = await request("suggest", { q: query, access_token: token, session_token: session, language: "hu", limit: "5", ...(proximity ? { proximity, types: "poi" } : {}) }, signal);
+export async function suggestPlaces(query: string, _token: string, session: string, signal: AbortSignal, proximity?: MapPoint["coordinates"]): Promise<PlaceSuggestion[]> {
+  const data = await request("/api/maps/suggest", { query, session, proximity }, signal);
   return suggestionsSchema.parse(data).suggestions.slice(0, 5);
 }
 
-export async function retrievePlace(id: string, token: string, session: string, signal: AbortSignal): Promise<MapPoint> {
-  const data = await request(`retrieve/${encodeURIComponent(id)}`, { access_token: token, session_token: session, language: "hu", attribute_sets: "visit,venue" }, signal);
+export async function retrievePlace(id: string, _token: string, session: string | undefined, signal: AbortSignal): Promise<MapPoint> {
+  const data = await request("/api/maps/retrieve", { id, session }, signal);
   const feature = z.object({ features: z.array(featureSchema).min(1) }).parse(data).features[0];
   return toMapPoint(feature);
 }
 
-export async function listPlaceCategories(token: string, signal: AbortSignal): Promise<PlaceCategory[]> {
-  const data = await request("list/category", { access_token: token, language: "hu" }, signal);
+export async function listPlaceCategories(_token: string, signal: AbortSignal): Promise<PlaceCategory[]> {
+  const data = await request("/api/maps/categories", {}, signal);
   return categoryListSchema.parse(data).listItems.map(({ canonical_id, name }) => ({ id: canonical_id, label: name }))
     .sort((a, b) => a.label.localeCompare(b.label, "hu"));
 }
 
-export async function searchPlaceCategory(id: string, bounds: MapBounds, token: string, signal: AbortSignal): Promise<MapPoint[]> {
+export async function searchPlaceCategory(id: string, bounds: MapBounds, _token: string, signal: AbortSignal): Promise<MapPoint[]> {
   const [west, south, east, north] = bounds;
   const longitudeSpan = east - west;
   if (longitudeSpan <= 0 || north <= south) return [];
@@ -52,7 +71,7 @@ export async function searchPlaceCategory(id: string, bounds: MapBounds, token: 
   const wrappedEast = wrappedWest + longitudeSpan;
   const minLat = Math.max(-90, south);
   const maxLat = Math.min(90, north);
-  // Mapbox accepts only bounding boxes that do not cross the antimeridian.
+  // Geoapify accepts only bounding boxes that do not cross the antimeridian.
   let boxes: MapBounds[];
   if (longitudeSpan >= 360) boxes = [[-180, minLat, 180, maxLat]];
   else if (wrappedEast > 180) {
@@ -60,11 +79,7 @@ export async function searchPlaceCategory(id: string, bounds: MapBounds, token: 
   } else boxes = [[wrappedWest, minLat, wrappedEast, maxLat]];
 
   const results = await Promise.all(boxes.map(async (box) => {
-    const [left, bottom, right, top] = box;
-    const data = await request(`category/${encodeURIComponent(id)}`, {
-      access_token: token, language: "hu", bbox: box.join(","), limit: boxes.length === 1 ? "25" : "12",
-      proximity: `${(left + right) / 2},${(bottom + top) / 2}`, exclude_fields: "photos,reviews",
-    }, signal);
+    const data = await request("/api/maps/category", { id, bounds: [...box], limit: boxes.length === 1 ? 25 : 12 }, signal);
     return z.object({ features: z.array(z.unknown()) }).parse(data).features.flatMap((value) => {
       const feature = featureSchema.safeParse(value);
       return feature.success ? [toMapPoint(feature.data)] : [];
@@ -74,12 +89,17 @@ export async function searchPlaceCategory(id: string, bounds: MapBounds, token: 
 }
 
 export async function findSamplePlace(point: MapPoint, token: string, signal: AbortSignal): Promise<MapPoint | null> {
+  if (point.id.startsWith("geoapify:")) {
+    return retrievePlace(point.id.slice("geoapify:".length), token, undefined, signal);
+  }
   const session = crypto.randomUUID();
   const city = point.address?.split(",")[0] ?? "";
-  const suggestions = await suggestPlaces(`${point.label} ${city}`.trim().slice(0, 256), token, session, signal, point.coordinates.join(","));
+  const query = `${point.label} ${city}`.trim().slice(0, 256);
+  if (query.length < 3) return null;
+  const suggestions = await suggestPlaces(query, token, session, signal, point.coordinates);
   const match = suggestions.find((item) => item.name.localeCompare(point.label, "hu", { sensitivity: "base" }) === 0);
   if (!match || signal.aborted) return null;
-  const place = await retrievePlace(match.mapbox_id, token, session, signal);
+  const place = await retrievePlace(match.place_id, token, session, signal);
   const latitudeDifference = (place.coordinates[1] - point.coordinates[1]) * 111_320;
   const longitudeDifference = (place.coordinates[0] - point.coordinates[0]) * 111_320 * Math.cos(point.coordinates[1] * Math.PI / 180);
   // Do not attach a similarly named venue in another location to a sample point.
