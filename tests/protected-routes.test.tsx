@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ProtectedLayout from "@/app/(protected)/layout";
 import Overview from "@/app/(protected)/attekintes/page";
 import ProfilePage from "@/app/(protected)/profil/page";
-import { currentTripDate } from "@/components/trips/trip-calendar";
+import { calendarDay, currentTripDate, dateInputValue } from "@/components/trips/trip-calendar";
 
 const { requireServerMe, loadServerApi, changePassword, notifySuccess, notifyError } = vi.hoisted(() => ({
   requireServerMe: vi.fn(), loadServerApi: vi.fn(), changePassword: vi.fn(), notifySuccess: vi.fn(), notifyError: vi.fn(),
@@ -14,7 +14,7 @@ const { requireServerMe, loadServerApi, changePassword, notifySuccess, notifyErr
 vi.mock("@/lib/server-session", () => ({ requireServerMe, loadServerApi }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { changePassword } }));
 vi.mock("@/lib/notifications", () => ({ notify: { success: notifySuccess, error: notifyError } }));
-vi.mock("@/components/auth/dashboard", () => ({ Dashboard: () => <h1>Védett áttekintés</h1> }));
+vi.mock("@/components/trips/trip-card-cover", () => ({ TripCardCover: () => null }));
 vi.mock("@/components/layout/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 beforeAll(() => {
@@ -47,6 +47,28 @@ describe("V12: protected route group", () => {
     requireServerMe.mockRejectedValue(redirect);
     await expect(renderPage()).rejects.toBe(redirect);
     expect(requireServerMe).toHaveBeenCalledOnce();
+  });
+  it("features today's trip and links directly to the active day", async () => {
+    const user = { id: "test-user", name: "Teszt Utazó", email: "utazo@example.com", emailVerified: true };
+    requireServerMe.mockResolvedValue({ user });
+    const today = currentTripDate();
+    const day = calendarDay(today);
+    const active = { slug: "budapest", name: "Budapest", destination: "Budapest", start: dateInputValue(day - 1), end: today };
+    const near = { ...active, slug: "pecs", name: "Pécs", start: dateInputValue(day + 1), end: dateInputValue(day + 2) };
+    const later = { ...near, slug: "szeged", name: "Szeged", start: dateInputValue(day + 5), end: dateInputValue(day + 6) };
+    loadServerApi.mockResolvedValueOnce([later, near, active]).mockResolvedValueOnce({ plan: { days: [{ date: today, stops: [
+      { id: "park", label: "Park", arrivalTime: "11:30" }, { id: "muzeum", label: "Múzeum", arrivalTime: "09:00" },
+    ] }] } });
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    render(<QueryClientProvider client={client}>{await Overview()}</QueryClientProvider>);
+
+    expect(screen.getByRole("heading", { name: "Budapest" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Mai program megnyitása" })).toHaveAttribute("href", `/utazasok/budapest?nap=${today}`);
+    expect(within(screen.getByRole("region", { name: "Budapest" })).getAllByRole("listitem")[0]).toHaveTextContent("Múzeum09:00");
+    expect(within(screen.getByRole("region", { name: "További utazások" })).getAllByRole("heading", { level: 3 }).map((node) => node.textContent))
+      .toEqual(["Pécs", "Szeged"]);
+    expect(screen.queryByText(user.email)).not.toBeInTheDocument();
+    expect(screen.queryByText("Erősítsd meg az e-mail-címedet")).not.toBeInTheDocument();
   });
   it("shows the signed-in user's account details and counts by status", async () => {
     requireServerMe.mockResolvedValue({ user: { id: "test-user", name: "Teszt Utazó", email: "utazo@example.com", emailVerified: true } });

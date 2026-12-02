@@ -21,11 +21,17 @@ function restoreDays(plan?: TripPlan) {
   return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), sortTripStops(stops.map(restoreStop))]));
 }
 
-type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops"> & { version?: number };
-type Props = { slug: string; initialSaved?: SavedTripPlan | null; sharedBy?: never }
-  | { slug?: never; initialSaved: TripSnapshot; sharedBy: string };
+function initialTripDay(plan: TripPlan, date?: string) {
+  const candidate = date ? calendarDay(date) : NaN;
+  return date && date >= plan.start && date <= plan.end && Number.isFinite(candidate) && dateInputValue(candidate) === date
+    ? candidate : calendarDay(plan.start);
+}
 
-export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
+type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops"> & { version?: number };
+type Props = { slug: string; initialSaved?: SavedTripPlan | null; initialDate?: string; sharedBy?: never }
+  | { slug?: never; initialSaved: TripSnapshot; initialDate?: never; sharedBy: string };
+
+export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }: Props) {
   const token = process.env.NEXT_PUBLIC_GEOAPIFY_MAP_KEY ?? "";
   const restored = initialSaved?.plan;
   const [saved, setSaved] = useState<TripSnapshot | null>(initialSaved);
@@ -37,15 +43,15 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   const [travel, setTravel] = useState<TripTravel>({ arrival: restored?.arrival, departure: restored?.departure });
   const [pickingLodging, setPickingLodging] = useState(false);
   const placeWorkspace = useRef<HTMLDivElement>(null);
-  const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? calendarDay(restored.start) : undefined);
+  const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? initialTripDay(restored, initialDate) : undefined);
   const [days, setDays] = useState<Partial<Record<number, TripStop[]>>>(() => restoreDays(restored));
   const [candidate, setCandidate] = useState<MapPoint>();
   const { getDetails: getPlaceInfo } = usePlaceDetails(token);
   const [camera, setCamera] = useState<MapCameraCommand | undefined>(() => {
-    if (!destination || !range) return undefined;
-    const firstDay = days[range.start];
-    return firstDay?.length
-      ? { type: "fit", coordinates: firstDay.map(({ coordinates }) => coordinates) }
+    if (!destination || activeDay === undefined) return undefined;
+    const openingPlaces = days[activeDay];
+    return openingPlaces?.length
+      ? { type: "fit", coordinates: openingPlaces.map(({ coordinates }) => coordinates) }
       : { type: "view", view: { center: destination.coordinates, zoom: DESTINATION_PLACE_ZOOM } };
   });
   const [saving, setSaving] = useState(false);
@@ -93,8 +99,8 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
         notify.success("A tervet elmentettük a fiókodba.", { id: "trip-save" });
       } else {
         const loaded = await getTripPlan(slug);
-        const { lodging: savedLodging, start } = loaded.plan;
-        const startDay = calendarDay(start);
+        const { lodging: savedLodging } = loaded.plan;
+        const startDay = initialTripDay(loaded.plan, initialDate);
         const restoredDays = restoreDays(loaded.plan);
         setLodging(savedLodging);
         setTravel({ arrival: loaded.plan.arrival, departure: loaded.plan.departure });

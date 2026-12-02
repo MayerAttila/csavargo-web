@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthForm } from "@/components/auth/auth-form";
 import { Dashboard } from "@/components/auth/dashboard";
+import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 import { registrationSchema, authError } from "@/lib/auth-validation";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -112,14 +113,19 @@ describe("Hungarian auth UI", () => {
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Hibás e-mail-cím vagy jelszó.", { id: "auth-form" }));
     expect(screen.queryByText("Hibás e-mail-cím vagy jelszó.")).not.toBeInTheDocument();
   });
-  it("renders the unverified banner and resends the confirmation email", async () => {
+  it("offers the first trip without an email prompt for unverified users", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    mocks.resend.mockResolvedValue({}); mocks.logout.mockResolvedValue({});
-    render(<QueryClientProvider client={client}><Dashboard initialMe={me} /></QueryClientProvider>);
-    expect(screen.getByText("Erősítsd meg az e-mail-címedet")).toBeVisible();
+    render(<QueryClientProvider client={client}><Dashboard initialMe={me} today="2026-12-02" upcoming={[]} inProgress={false}
+      tripsUnavailable={false} hasTrips={false} /></QueryClientProvider>);
+    expect(screen.getByRole("link", { name: "Első utazás létrehozása" })).toHaveAttribute("href", "/utazasok/uj");
+    expect(screen.queryByRole("button", { name: "Megerősítő levél újraküldése" })).not.toBeInTheDocument();
+  });
+  it("resends the confirmation email from the profile action", async () => {
+    mocks.resend.mockResolvedValue({});
+    render(<ResendVerificationButton email={me.user.email} notificationId="profile-verification" />);
     await userEvent.click(screen.getByRole("button", { name: "Megerősítő levél újraküldése" }));
     expect(mocks.resend).toHaveBeenCalledWith({ email: me.user.email, callbackURL: "/email-megerosites" });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Kértük a megerősítő levél újraküldését.", { id: "auth-dashboard" });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Kértük a megerősítő levél újraküldését.", { id: "profile-verification" });
   });
   it("shows an actionable invalid-reset-link state", () => {
     render(<AuthForm mode="reset" invalidLink />);

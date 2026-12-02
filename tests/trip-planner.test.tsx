@@ -228,6 +228,18 @@ describe("V25: kirándulástervező", () => {
     expect(dayButton(3)).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("opens the linked day with that day's programs on the map", () => {
+    const target = "2026-11-19";
+    const trip = savedTrip(date, target);
+    trip.plan.days = [{ date, stops: [square] }, { date: target, stops: [gallery] }];
+    render(<TripPlanner slug={trip.slug} initialSaved={trip} initialDate={target} />);
+
+    expect(dayButton(2)).toHaveAttribute("aria-pressed", "true");
+    expect(dayList(2)).toHaveTextContent(gallery.label);
+    expect(button(`Tervezett: ${gallery.label}`)).toBeVisible();
+    expect(screen.getByLabelText("Térképnézet")).toHaveTextContent(JSON.stringify({ type: "fit", coordinates: [gallery.coordinates] }));
+  });
+
   it("V43: orders the day's stops and map markers by arrival time and saves those times", async () => {
     const user = userEvent.setup();
     const trip = savedTrip();

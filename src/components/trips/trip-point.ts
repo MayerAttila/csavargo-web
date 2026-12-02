@@ -12,9 +12,13 @@ export function restoreStop(point: SavedStop): TripStop {
   return { ...restorePoint(point), arrivalTime: point.arrivalTime };
 }
 
+export function compareStopArrival(a: Pick<TripStop, "arrivalTime">, b: Pick<TripStop, "arrivalTime">) {
+  return (a.arrivalTime ?? "24:00").localeCompare(b.arrivalTime ?? "24:00");
+}
+
 // Times are zero-padded local HH:mm. The sort is stable for ties and unscheduled stops.
 export function sortTripStops(stops: TripStop[]): TripStop[] {
-  return stops.sort((a, b) => (a.arrivalTime ?? "24:00").localeCompare(b.arrivalTime ?? "24:00"));
+  return stops.sort(compareStopArrival);
 }
 
 export function storedPoint({ id, label, coordinates, address, locality }: MapPoint): TripPlan["destination"] {
