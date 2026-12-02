@@ -18,6 +18,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("V20: Mapbox search", () => {
+  it("uses the search hint as the field label without repeating it below", () => {
+    const hint = "Város, cím vagy látnivaló · legalább 3 karakter";
+    render(<PlaceSearch token="test-key" onSelect={vi.fn()} hintAsLabel />);
+    expect(screen.getByRole("combobox", { name: hint })).toBeVisible();
+    expect(screen.getAllByText(hint)).toHaveLength(1);
+  });
   it("uses canonical category IDs and bounds, and parses only valid place results", async () => {
     fetchMock.mockResolvedValueOnce(response({ listItems: [{ canonical_id: "museum", name: "Múzeum" }] }));
     fetchMock.mockResolvedValueOnce(response({ features: [feature, null] }));

@@ -9,6 +9,6 @@ export function Brand({ className = "", compactOnMobile = false, href = "/" }: {
         sizes="(min-width: 640px) 54px, 48px" loading="eager"
         className="size-12 max-w-none shrink-0 object-contain sm:size-13.5" />
     </span>
-    <span className={compactOnMobile ? "hidden sm:inline" : undefined}>csavargó.</span>
+    <span className={compactOnMobile ? "hidden sm:inline" : undefined}>csavargó</span>
   </Link>;
 }

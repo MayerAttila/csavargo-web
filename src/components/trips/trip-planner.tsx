@@ -36,7 +36,6 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   const mappedLodging = useMemo(() => lodging && "coordinates" in lodging ? restorePoint(lodging) : undefined, [lodging]);
   const [travel, setTravel] = useState<TripTravel>({ arrival: restored?.arrival, departure: restored?.departure });
   const [pickingLodging, setPickingLodging] = useState(false);
-  const [placeView, setPlaceView] = useState<"map" | "list">("map");
   const placeWorkspace = useRef<HTMLDivElement>(null);
   const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? calendarDay(restored.start) : undefined);
   const [days, setDays] = useState<Partial<Record<number, MapPoint[]>>>(() => restoreDays(restored));
@@ -126,7 +125,6 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   function toggleLodgingMapPick() {
     if (readOnly) {
       if (mappedLodging) {
-        setPlaceView("map");
         setCamera({ type: "view", view: { center: mappedLodging.coordinates, zoom: 15 } });
         placeWorkspace.current?.scrollIntoView?.({ block: "nearest" });
       }
@@ -134,7 +132,6 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     }
     setPickingLodging(!pickingLodging);
     if (!pickingLodging) {
-      setPlaceView("map");
       if (mappedLodging) setCamera({ type: "view", view: { center: mappedLodging.coordinates, zoom: 15 } });
       placeWorkspace.current?.scrollIntoView?.({ block: "nearest" });
     }
@@ -219,10 +216,8 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
       <div ref={placeWorkspace} className="min-w-0">
         <TripPlaceWorkspace token={token} points={places} lodging={mappedLodging}
           candidate={candidate ? getPlaceInfo(candidate) : undefined} selectedId={existing?.id} camera={camera}
-          view={placeView} onViewChange={(view) => { setPlaceView(view); if (view === "list") setPickingLodging(false); }}
           onLodgingPick={pickingLodging ? changeLodging : undefined} onCancelLodgingPick={() => setPickingLodging(false)}
-          onSelect={choosePlace} onFitPoints={() => setCamera({ type: "fit", coordinates: places.map(({ coordinates }) => coordinates) })}
-          onAdd={readOnly ? undefined : addPlace} />
+          onSelect={choosePlace} onAdd={readOnly ? undefined : addPlace} />
       </div>
     </div>}
   </PageContent>;

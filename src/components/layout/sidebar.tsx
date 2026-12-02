@@ -38,7 +38,7 @@ function SidebarMenu({ user, pending, onLogout, onCloseMobile, onSelectDesktop, 
   return <>
     <header className="flex h-11 shrink-0 items-center gap-1.5 overflow-hidden px-1.5">
       <Brand href="/attekintes" className="[&>span:last-child]:hidden [&>span:first-child]:size-8 [&_img]:size-12" />
-      <span className={`${textClass} flex-1 text-base font-bold tracking-tight text-brand`}>csavargó.</span>
+      <span className={`${textClass} flex-1 text-base font-bold tracking-tight text-brand`}>csavargó</span>
       {onCloseMobile && <ModalCloseButton label="Menü bezárása" onClose={onCloseMobile} />}
     </header>
     <nav aria-label="Fő navigáció" className="mt-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden">

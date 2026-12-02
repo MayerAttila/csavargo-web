@@ -15,7 +15,7 @@ const square: MapPoint = { id: "mapbox:square", label: "Széchenyi tér", coordi
 const gallery: MapPoint = { id: "mapbox:gallery", label: "Zsolnay Negyed", coordinates: [18.247, 46.077], source: "map" };
 
 vi.mock("@/components/maps/place-search", () => ({
-  PlaceSearch: ({ label, onSelect, selectedValue }: { label: string; onSelect: (point: MapPoint) => void; selectedValue?: string }) => (
+  PlaceSearch: ({ label = "Város, cím vagy látnivaló · legalább 3 karakter", onSelect, selectedValue }: { label?: string; onSelect: (point: MapPoint) => void; selectedValue?: string }) => (
     <div aria-label={label} role="group">
       {label === "Szállás keresése" && <input aria-label={label} value={selectedValue ?? ""} readOnly />}
       {(label.startsWith("Úti cél") ? [pecs, budapest] : label === "Szállás keresése" ? [] : [square]).map((point) =>
@@ -114,9 +114,10 @@ describe("V25: kirándulástervező", () => {
       slug: "pecs-2026-11", name: "Pécs", version: 1,
       plan: { destination: pecs, lodging, start: date, end: date, days: [] },
     }} />);
-    await user.click(button("Lista nézet"));
     await user.click(button("Szállás kiválasztása a térképen"));
-    expect(button("Térkép")).toHaveAttribute("aria-pressed", "true");
+    const workspace = screen.getByRole("region", { name: "Helyek kiválasztása" });
+    expect(within(workspace).queryByRole("button", { name: /^(Térkép|Lista nézet)$/ })).not.toBeInTheDocument();
+    expect(within(workspace).getByRole("region", { name: "Teszt térkép" })).toBeVisible();
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent(
       JSON.stringify({ type: "view", view: { center: lodging.coordinates, zoom: 15 } }),
     );
@@ -175,8 +176,7 @@ describe("V25: kirándulástervező", () => {
     await user.click(button("Összes"));
     expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("all");
     expect(button("Tervezett: Zsolnay Negyed")).toBeVisible();
-    await user.click(button("A nap összes helye"));
-    expect(screen.getByLabelText("Térképnézet")).toHaveTextContent('"type":"fit"');
+    expect(screen.queryByRole("button", { name: "A nap összes helye" })).not.toBeInTheDocument();
   });
   it("adds search and map picks explicitly, prevents same-day duplicates, and keeps each day ordered independently", async () => {
     const user = userEvent.setup();
@@ -260,12 +260,12 @@ describe("V25: kirándulástervező", () => {
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Zsolnay Negyed");
     expect(within(screen.getByRole("region", { name: "Teszt térkép" })).getAllByRole("button", { name: /^Tervezett/ })[0]).toHaveTextContent("Zsolnay Negyed");
     const preview = screen.getByRole("region", { name: "Kiválasztott hely" });
-    expect(findSamplePlace).not.toHaveBeenCalled();
-    await user.click(button("Zsolnay Negyed"));
     expect(await within(preview).findByText("4,8", { exact: true })).toBeVisible();
+    expect(within(preview).queryByRole("button", { name: "Részletek betöltése" })).not.toBeInTheDocument();
     expect(preview).toHaveTextContent("Pécs, Zsolnay Vilmos utca");
     expect(findSamplePlace).toHaveBeenCalledTimes(1);
 
+    await user.click(button("Zsolnay Negyed"));
     const details = within(list).getByRole("region", { name: "Zsolnay Negyed adatai" });
     expect(button("Zsolnay Negyed")).toHaveAccessibleDescription(/4,8/);
     expect(details).toHaveTextContent("Pécs, Zsolnay Vilmos utca");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { HiOutlineCheck, HiOutlineListBullet, HiOutlineMap, HiOutlineMapPin, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineCheck, HiOutlineMapPin, HiOutlinePlus } from "react-icons/hi2";
 import { MapCanvas } from "@/components/maps/map-canvas";
 import { isPublicMapToken } from "@/components/maps/map-errors";
 import type { MapPlaceCategory } from "@/components/maps/map-poi";
@@ -17,82 +17,44 @@ type Props = {
   candidate?: PlaceDetails;
   selectedId?: string;
   camera?: MapCameraCommand;
-  view: "map" | "list";
-  onViewChange: (view: "map" | "list") => void;
   onLodgingPick?: (point: MapPoint) => void;
   onCancelLodgingPick: () => void;
   onSelect: (point: MapPoint) => void;
-  onFitPoints: () => void;
   onAdd?: () => void;
 };
 
-const views = [
-  { id: "map", label: "Térkép", Icon: HiOutlineMap },
-  { id: "list", label: "Lista nézet", Icon: HiOutlineListBullet },
-] as const;
 const emptyPoints: MapPoint[] = [];
 
-export function TripPlaceWorkspace({ token, points, lodging, candidate, selectedId, camera, view, onViewChange,
-  onLodgingPick, onCancelLodgingPick, onSelect, onFitPoints, onAdd }: Props) {
+export function TripPlaceWorkspace({ token, points, lodging, candidate, selectedId, camera,
+  onLodgingPick, onCancelLodgingPick, onSelect, onAdd }: Props) {
   const [category, setCategory] = useState<MapPlaceCategory>();
-  const showFilters = view === "map" && isPublicMapToken(token);
+  const showFilters = isPublicMapToken(token);
   const mapCategory = onLodgingPick ? "lodging" : category;
   const mapPoints = onLodgingPick ? emptyPoints : points;
   const selectOnMap = onLodgingPick ?? onSelect;
 
   return <section aria-label="Helyek kiválasztása" className="min-w-0 space-y-3 rounded-2xl border border-border/80 bg-surface p-3 shadow-sm sm:p-4">
-    <div className="flex flex-wrap items-start gap-3">
-      <div role="group" aria-label="Helyek nézete" className="flex shrink-0 gap-0.5 rounded-xl border border-border/80 bg-background/70 p-1">
-        {views.map(({ id, label, Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => onViewChange(id)}
-          className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-brand ${view === id ? "bg-action text-white shadow-sm" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
-          <Icon aria-hidden="true" className="size-4" />{label}
-        </button>)}
-      </div>
-      <div className="min-w-0 flex-[1_1_15rem]">
-        <PlaceSearch token={token} onSelect={onSelect} label="Látnivaló keresése" />
-      </div>
-    </div>
+    <PlaceSearch token={token} onSelect={onSelect} hintAsLabel />
     {showFilters && <fieldset disabled={Boolean(onLodgingPick)} className="min-w-0">
       <TripCategoryFilters selected={mapCategory} onSelect={setCategory} />
     </fieldset>}
-    {showFilters && mapPoints.length > 0 && <button type="button" onClick={onFitPoints}
-      className="flex min-h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-semibold hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-brand">
-      <HiOutlineMapPin aria-hidden="true" className="size-4" /> A nap összes helye
-    </button>}
     {onLodgingPick && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand/10 px-3 py-2 text-sm">
       <p role="status">Kattints a szállásra vagy a helyére a térképen.</p>
       <button type="button" onClick={onCancelLodgingPick}
         className="rounded-lg px-2 py-1 font-medium hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-brand">Mégse</button>
     </div>}
-    <div hidden={view !== "map"}>
-      <MapCanvas token={token} points={mapPoints} lodging={lodging} selectedId={selectedId} cameraCommand={camera}
-        onSelect={(id) => { const point = points.find((item) => item.id === id); if (point) selectOnMap(point); }}
-        onPlaceSelect={selectOnMap}
-        onMapClick={onLodgingPick ? ([longitude, latitude]) => {
-          const lng = longitude >= -180 && longitude <= 180 ? longitude : ((longitude + 180) % 360 + 360) % 360 - 180;
-          onLodgingPick({
-            id: `lodging:${lng},${latitude}`, label: "Térképen megjelölt szállás", coordinates: [lng, latitude],
-          });
-        } : undefined}
-        placeCategory={mapCategory}
-        missingTokenHint="Az úti cél és a látnivalók kereséséhez be kell állítani a térképszolgáltatást."
-        className="h-[46svh] min-h-72 lg:h-[clamp(24rem,55svh,44rem)]" />
-    </div>
-    {view === "list" && <section aria-label="A nap helyei" className="min-h-72 space-y-3 rounded-xl border border-border/70 bg-background/55 p-4">
-      <h2 className="text-sm font-semibold">A nap helyei</h2>
-      {points.length ? <ol className="grid gap-2 xl:grid-cols-2">
-        {points.map((point, index) => <li key={point.id} className="min-w-0">
-          <button type="button" aria-pressed={point.id === selectedId} onClick={() => onSelect(point)}
-            className={`flex min-h-14 w-full items-center gap-2.5 rounded-xl border p-2.5 text-left focus-visible:outline-2 focus-visible:outline-brand ${point.id === selectedId ? "border-brand/60 bg-brand/10" : "border-border/80 bg-surface hover:bg-surface-alt"}`}>
-            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand/10 text-xs font-bold text-brand">{index + 1}</span>
-            <span className="min-w-0">
-              <span className="block wrap-break-word text-sm font-semibold">{point.label}</span>
-              {point.address && <span className="block wrap-break-word text-xs text-muted-foreground">{point.address}</span>}
-            </span>
-          </button>
-        </li>)}
-      </ol> : <p className="text-sm text-muted-foreground">A kiválasztott naphoz még nincs hozzáadott hely.</p>}
-    </section>}
+    <MapCanvas token={token} points={mapPoints} lodging={lodging} selectedId={selectedId} cameraCommand={camera}
+      onSelect={(id) => { const point = points.find((item) => item.id === id); if (point) selectOnMap(point); }}
+      onPlaceSelect={selectOnMap}
+      onMapClick={onLodgingPick ? ([longitude, latitude]) => {
+        const lng = longitude >= -180 && longitude <= 180 ? longitude : ((longitude + 180) % 360 + 360) % 360 - 180;
+        onLodgingPick({
+          id: `lodging:${lng},${latitude}`, label: "Térképen megjelölt szállás", coordinates: [lng, latitude],
+        });
+      } : undefined}
+      placeCategory={mapCategory}
+      missingTokenHint="Az úti cél és a látnivalók kereséséhez be kell állítani a térképszolgáltatást."
+      className="h-[46svh] min-h-72 lg:h-[clamp(24rem,55svh,44rem)]" />
     {(points.some(({ id }) => id.startsWith("geoapify:")) || candidate?.point.id.startsWith("geoapify:")) &&
       <p className="text-xs text-muted-foreground"><a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Powered by Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>}
     {candidate && <section aria-label="Kiválasztott hely" className="space-y-3 rounded-xl border border-border/80 bg-surface-alt/50 p-3 sm:p-4">
@@ -110,7 +72,7 @@ export function TripPlaceWorkspace({ token, points, lodging, candidate, selected
             : <><HiOutlinePlus aria-hidden="true" className="size-4" /> Hozzáadás ehhez a naphoz</>}
         </button>}
       </div>
-      <PlaceInfoPanel {...candidate} layout="grid" className="border-t border-border/70 pt-3" />
+      <PlaceInfoPanel {...candidate} layout="grid" className="border-t border-border/70 pt-3" autoLoad />
     </section>}
   </section>;
 }

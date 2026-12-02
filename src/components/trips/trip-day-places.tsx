@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { PlaceInfoPanel } from "@/components/maps/place-info";
-import { useSearchPaused } from "@/components/maps/search-cooldown";
 import type { MapPoint } from "@/components/maps/types";
 import { SortableTripPlaces } from "./sortable-trip-places";
 import { TripPlaceRow } from "./trip-place-row";
@@ -20,13 +19,11 @@ type Props = {
 
 export function TripDayPlaces({ dayNumber, places, onMove, onSelect, onRemove, getPlaceInfo }: Props) {
   const [expandedId, setExpandedId] = useState<string>();
-  const searchPaused = useSearchPaused();
 
   function toggleDetails(point: MapPoint) {
     if (expandedId === point.id) { setExpandedId(undefined); return; }
     setExpandedId(point.id);
     onSelect(point);
-    if (!searchPaused) getPlaceInfo(point).onLoad?.();
   }
 
   return <SortableTripPlaces dayNumber={dayNumber} places={places} onMove={onMove}
@@ -37,6 +34,6 @@ export function TripDayPlaces({ dayNumber, places, onMove, onSelect, onRemove, g
         onToggle={() => toggleDetails(place)}
         onRemove={onRemove ? () => { if (expanded) setExpandedId(undefined); onRemove(place); } : undefined}
         summary={info && <TripPlaceSummary point={info.point} />}
-        details={info && <PlaceInfoPanel {...info} layout="grid" />} />;
+        details={info && <PlaceInfoPanel {...info} layout="grid" autoLoad />} />;
     }} />;
 }
