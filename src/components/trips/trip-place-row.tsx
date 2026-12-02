@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { HiOutlineChevronRight, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineChevronRight } from "react-icons/hi2";
+import { TripDeleteButton } from "./trip-delete-button";
 
 type Props = {
   label: string;
@@ -7,11 +8,12 @@ type Props = {
   orderBadge: ReactNode;
   details: ReactNode;
   summary?: ReactNode;
+  attachments?: ReactNode;
   onToggle: () => void;
   onRemove?: () => void;
 };
 
-export function TripPlaceRow({ label, expanded, orderBadge, details, summary, onToggle, onRemove }: Props) {
+export function TripPlaceRow({ label, expanded, orderBadge, details, summary, attachments, onToggle, onRemove }: Props) {
   const summaryId = useId();
 
   return <>
@@ -25,11 +27,8 @@ export function TripPlaceRow({ label, expanded, orderBadge, details, summary, on
         </span>
         <HiOutlineChevronRight aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground ${expanded ? "rotate-90" : ""}`} />
       </button>
-      {onRemove && <button type="button" aria-label={`${label} törlése`}
-        className="grid size-10 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-surface-alt hover:text-red-600 focus-visible:outline-2 focus-visible:outline-brand dark:hover:text-red-400"
-        onClick={onRemove}>
-        <HiOutlineTrash aria-hidden="true" className="size-4" />
-      </button>}
+      {attachments}
+      {onRemove && <TripDeleteButton label={`${label} törlése`} onConfirm={onRemove} />}
     </div>
     {expanded && details}
   </>;

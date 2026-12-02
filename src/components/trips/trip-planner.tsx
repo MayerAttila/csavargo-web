@@ -21,7 +21,7 @@ function restoreDays(plan?: TripPlan) {
   return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), stops.map(restorePoint)]));
 }
 
-type TripSnapshot = Pick<SavedTripPlan, "name" | "plan"> & { version?: number };
+type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops"> & { version?: number };
 type Props = { slug: string; initialSaved?: SavedTripPlan | null; sharedBy?: never }
   | { slug?: never; initialSaved: TripSnapshot; sharedBy: string };
 
@@ -50,6 +50,22 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   });
   const [saving, setSaving] = useState(false);
   const places = activeDay === undefined ? emptyDay : days[activeDay] ?? emptyDay;
+  const activeDate = activeDay === undefined ? undefined : dateInputValue(activeDay);
+  const attachmentScope = slug && activeDate ? {
+    slug, date: activeDate,
+    savedStopIds: saved?.plan.days.find(({ date }) => date === activeDate)?.stops.map(({ id }) => id) ?? [],
+    attachedStopIds: saved?.attachmentStops?.filter(({ stopDate }) => stopDate === activeDate).map(({ stopId }) => stopId) ?? [],
+    onPresenceChange(stopId: string, hasAttachments: boolean) {
+      setSaved((current) => {
+        if (!current?.plan.days.some(({ date, stops }) => date === activeDate && stops.some(({ id }) => id === stopId))) return current;
+        const existing = current.attachmentStops ?? [];
+        const matches = (stop: (typeof existing)[number]) => stop.stopDate === activeDate && stop.stopId === stopId;
+        if (existing.some(matches) === hasAttachments) return current;
+        const attachmentStops = hasAttachments ? [...existing, { stopDate: activeDate, stopId }] : existing.filter((stop) => !matches(stop));
+        return { ...current, attachmentStops };
+      });
+    },
+  } : undefined;
   const existing = candidate ? places.find((place) => sameMapPlace(place, candidate)) : undefined;
   const plan: TripPlan | null = saved ? {
     ...saved.plan,
@@ -68,7 +84,12 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     setSaving(true);
     try {
       if (saved?.version !== undefined && plan) {
-        setSaved(await saveTripPlan(slug, plan, saved.version, saved.name));
+        const updated = await saveTripPlan(slug, plan, saved.version, saved.name);
+        setSaved((current) => ({
+          ...updated,
+          attachmentStops: current?.attachmentStops?.filter(({ stopDate, stopId }) =>
+            updated.plan.days.some(({ date, stops }) => date === stopDate && stops.some(({ id }) => id === stopId))),
+        }));
         notify.success("A tervet elmentettük a fiókodba.", { id: "trip-save" });
       } else {
         const loaded = await getTripPlan(slug);
@@ -207,7 +228,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
             onTimeChange={readOnly ? undefined : (kind, time) => setLodging((current) => current && { ...current, [kind]: time })}
             onToggleMapPick={toggleLodgingMapPick} />
         </section>
-        <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging}
+        <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging} attachmentScope={attachmentScope}
           onTravelChange={readOnly ? undefined : (kind, value) => setTravel((current) => ({ ...current, [kind]: value }))}
           onSelect={choosePlace} onRemove={readOnly ? undefined : removePlace} onMove={readOnly ? undefined : movePlace} getPlaceInfo={getPlaceInfo} />
       </div>

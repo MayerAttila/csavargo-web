@@ -2,6 +2,7 @@ import { HiOutlineArrowRightOnRectangle, HiOutlineCalendarDays, HiOutlineKey } f
 import type { MapPoint } from "@/components/maps/types";
 import type { TripLodgingTimes, TripTravel, TripTravelLeg } from "@/lib/api";
 import { TripDayPlaces } from "./trip-day-places";
+import type { TripAttachmentScope } from "./trip-stop-attachments";
 import { calendarDay, dateInputValue, tripDateLabel, type TripDateRange } from "./trip-calendar";
 import type { GetPlaceDetails } from "@/components/maps/use-place-details";
 import { TripTravelLegFields } from "./trip-travel-leg";
@@ -18,9 +19,10 @@ type Props = {
   onRemove?: (place: MapPoint) => void;
   onMove?: (id: string, index: number) => void;
   getPlaceInfo: GetPlaceDetails;
+  attachmentScope?: TripAttachmentScope;
 };
 
-export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, getPlaceInfo }: Props) {
+export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, getPlaceInfo, attachmentScope }: Props) {
   const dayCount = range ? range.end - range.start + 1 : 0;
   const dayNumber = range && activeDay !== undefined ? activeDay - range.start + 1 : 0;
   const useCalendar = dayCount > 31;
@@ -59,7 +61,7 @@ export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onT
           {activeDay === range.start && lodgingTimes?.checkInTime && <LodgingTime time={lodgingTimes.checkInTime} kind="checkInTime" />}
           {activeDay === range.end && lodgingTimes?.checkOutTime && <LodgingTime time={lodgingTimes.checkOutTime} kind="checkOutTime" />}
           {places.length ? <TripDayPlaces key={activeDay} dayNumber={dayNumber} places={places}
-            onSelect={onSelect} onRemove={onRemove} onMove={onMove} getPlaceInfo={getPlaceInfo} />
+            onSelect={onSelect} onRemove={onRemove} onMove={onMove} getPlaceInfo={getPlaceInfo} attachmentScope={attachmentScope} />
             : <p className="text-sm text-muted-foreground">{onMove ? "Válassz egy helyet a térképen vagy a keresőből, majd add hozzá ehhez a naphoz." : "Ehhez a naphoz még nincs mentett program."}</p>}
           {activeDay === range.end && <TripTravelLegFields kind="departure" value={travel.departure}
             onChange={onTravelChange && ((value) => onTravelChange("departure", value))} />}

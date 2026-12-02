@@ -209,6 +209,11 @@ describe("V25: kirándulástervező", () => {
     expect(button("Tervezett: Zsolnay Negyed")).toBeInTheDocument();
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent('"type":"fit"');
     await user.click(button("Széchenyi tér törlése"));
+    expect(dayList(1)).toHaveTextContent("Széchenyi tér");
+    await user.click(button("Törlés megszakítása: Széchenyi tér törlése"));
+    expect(button("Széchenyi tér törlése")).toHaveFocus();
+    await user.click(button("Széchenyi tér törlése"));
+    await user.click(button("Törlés megerősítése: Széchenyi tér törlése"));
     expect(dayList(1)).not.toHaveTextContent("Széchenyi tér");
     await user.click(dayButton(2));
     expect(dayList(2)).toHaveTextContent("Széchenyi tér");
