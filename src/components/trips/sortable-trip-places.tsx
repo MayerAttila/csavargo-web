@@ -7,11 +7,12 @@ type Props = {
   places: TripStop[];
   onMove?: (id: string, index: number) => void;
   renderPlace: (place: TripStop, dragHandle: ReactNode) => ReactNode;
+  renderConnection?: (index: number) => ReactNode;
 };
 
 type Drag = { id: string; target: number; mode: "pointer" | "keyboard" };
 
-export function SortableTripPlaces({ dayNumber, places, onMove, renderPlace }: Props) {
+export function SortableTripPlaces({ dayNumber, places, onMove, renderPlace, renderConnection }: Props) {
   const [drag, setDrag] = useState<Drag>();
   const pointer = useRef<{ id: number; startY: number } | null>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -96,9 +97,12 @@ export function SortableTripPlaces({ dayNumber, places, onMove, renderPlace }: P
             <PiDotsSixVertical aria-hidden="true" className="size-3.5 text-muted-foreground group-hover/grip:text-brand" />
           </button>
         ) : null;
-        return <li key={place.id} className={`relative rounded-xl border border-border bg-background ${drag?.id === place.id ? "border-brand bg-brand/10" : ""}`}>
-          {insertion && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-0.5 rounded bg-brand ${index < dragIndex ? "-top-1.5" : "-bottom-1.5"}`} />}
-          {renderPlace(place, dragHandle)}
+        return <li key={place.id}>
+          {index > 0 && renderConnection?.(index)}
+          <div className={`relative rounded-xl border border-border bg-background ${drag?.id === place.id ? "border-brand bg-brand/10" : ""}`}>
+            {insertion && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-0.5 rounded bg-brand ${index < dragIndex ? "-top-1.5" : "-bottom-1.5"}`} />}
+            {renderPlace(place, dragHandle)}
+          </div>
         </li>;
       })}
     </ol>

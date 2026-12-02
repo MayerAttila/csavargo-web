@@ -1,7 +1,7 @@
 import { HiOutlineArrowRightOnRectangle, HiOutlineCalendarDays, HiOutlineKey } from "react-icons/hi2";
 import type { ReactNode } from "react";
 import type { MapPoint } from "@/components/maps/types";
-import type { TripLodgingTimes, TripTravel, TripTravelLeg } from "@/lib/api";
+import type { TripLodgingTimes, TripRouteMode, TripTravel, TripTravelLeg } from "@/lib/api";
 import { TripDayPlaces } from "./trip-day-places";
 import type { TripAttachmentScope } from "./trip-stop-attachments";
 import { calendarDay, dateInputValue, tripDateLabel, type TripDateRange } from "./trip-calendar";
@@ -24,9 +24,11 @@ type Props = {
   getPlaceInfo: GetPlaceDetails;
   attachmentScope?: TripAttachmentScope;
   travelAttachment?: (kind: keyof TripTravel) => ReactNode;
+  routeMode?: TripRouteMode;
+  onRouteModeChange?: (id: string, mode: TripRouteMode) => void;
 };
 
-export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, onStopTimeChange, getPlaceInfo, attachmentScope, travelAttachment }: Props) {
+export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, onStopTimeChange, getPlaceInfo, attachmentScope, travelAttachment, routeMode, onRouteModeChange }: Props) {
   const dayCount = range ? range.end - range.start + 1 : 0;
   const dayNumber = range && activeDay !== undefined ? activeDay - range.start + 1 : 0;
   const useCalendar = dayCount > 31;
@@ -65,6 +67,7 @@ export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onT
           {activeDay === range.start && lodgingTimes?.checkInTime && <LodgingTime time={lodgingTimes.checkInTime} kind="checkInTime" />}
           {activeDay === range.end && lodgingTimes?.checkOutTime && <LodgingTime time={lodgingTimes.checkOutTime} kind="checkOutTime" />}
           {places.length ? <TripDayPlaces key={activeDay} dayNumber={dayNumber} places={places}
+            routeMode={routeMode} onRouteModeChange={onRouteModeChange}
             onSelect={onSelect} onRemove={onRemove} onMove={onMove} onStopTimeChange={onStopTimeChange} getPlaceInfo={getPlaceInfo} attachmentScope={attachmentScope} />
             : <p className="text-sm text-muted-foreground">{onMove ? "Válassz egy helyet a térképen vagy a keresőből, majd add hozzá ehhez a naphoz." : "Ehhez a naphoz még nincs mentett program."}</p>}
           {activeDay === range.end && <TripTravelLegFields kind="departure" value={travel.departure}

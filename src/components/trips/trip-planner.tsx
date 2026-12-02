@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { sameMapPlace } from "@/components/maps/map-poi";
 import type { MapCameraCommand, MapPoint } from "@/components/maps/types";
-import { getTripPlan, saveTripPlan, type SavedTripPlan, type TripPlan, type TripTravel } from "@/lib/api";
+import { getTripPlan, saveTripPlan, type SavedTripPlan, type TripPlan, type TripRouteMode, type TripTravel } from "@/lib/api";
 import { notify } from "@/lib/notifications";
 import { calendarDay, dateInputValue } from "./trip-calendar";
 import { TripAgenda } from "./trip-agenda";
@@ -20,6 +20,10 @@ const emptyDay: TripStop[] = [];
 const DESTINATION_PLACE_ZOOM = 14;
 function restoreDays(plan?: TripPlan) {
   return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), sortTripStops(stops.map(restoreStop))]));
+}
+
+function restoreRouteModes(plan?: TripPlan): Partial<Record<number, TripRouteMode>> {
+  return Object.fromEntries((plan?.days ?? []).map(({ date, routeMode }) => [calendarDay(date), routeMode]));
 }
 
 function initialTripDay(plan: TripPlan, date?: string) {
@@ -46,6 +50,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
   const placeWorkspace = useRef<HTMLDivElement>(null);
   const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? initialTripDay(restored, initialDate) : undefined);
   const [days, setDays] = useState<Partial<Record<number, TripStop[]>>>(() => restoreDays(restored));
+  const [routeModes, setRouteModes] = useState(() => restoreRouteModes(restored));
   const [candidate, setCandidate] = useState<MapPoint>();
   const { getDetails: getPlaceInfo } = usePlaceDetails(token);
   const [camera, setCamera] = useState<MapCameraCommand | undefined>(() => {
@@ -79,7 +84,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
     ...travel,
     lodging,
     days: Object.entries(days).sort(([a], [b]) => Number(a) - Number(b)).flatMap(([day, stops]) => stops?.length
-      ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedStop) }] : []),
+      ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedStop), routeMode: routeModes[Number(day)] }] : []),
   } : null;
   const hasChanges = JSON.stringify(plan?.lodging) !== JSON.stringify(saved?.plan.lodging)
     || JSON.stringify(plan?.arrival) !== JSON.stringify(saved?.plan.arrival)
@@ -108,6 +113,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
         setTravel({ arrival: loaded.plan.arrival, departure: loaded.plan.departure });
         setActiveDay(startDay);
         setDays(restoredDays);
+        setRouteModes(restoreRouteModes(loaded.plan));
         setCamera(restoredDays[startDay]?.length
           ? { type: "fit", coordinates: restoredDays[startDay].map(({ coordinates }) => coordinates) }
           : { type: "view", view: { center: restorePoint(loaded.plan.destination).coordinates, zoom: DESTINATION_PLACE_ZOOM } });
@@ -194,7 +200,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
     setDays((current) => {
       const currentDay = current[activeDay] ?? emptyDay;
       if (currentDay.some((place) => sameMapPlace(place, candidate))) return current;
-      return { ...current, [activeDay]: [...currentDay, { ...candidate, arrivalTime: undefined }] };
+      return { ...current, [activeDay]: [...currentDay, { ...candidate, arrivalTime: undefined, incomingMode: undefined }] };
     });
   }
 
@@ -221,6 +227,12 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
     if (activeDay === undefined) return;
     setDays((current) => ({ ...current, [activeDay]: sortTripStops((current[activeDay] ?? emptyDay)
       .map((stop) => stop.id === id ? { ...stop, arrivalTime } : stop)) }));
+  }
+
+  function changeStopRouteMode(id: string, incomingMode: TripRouteMode) {
+    if (activeDay === undefined) return;
+    setDays((current) => ({ ...current, [activeDay]: (current[activeDay] ?? emptyDay)
+      .map((stop) => stop.id === id ? { ...stop, incomingMode } : stop) }));
   }
 
   return <PageContent>
@@ -256,6 +268,8 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
         </section>
         <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging} attachmentScope={attachmentScope}
           travelAttachment={travelAttachment}
+          routeMode={activeDay === undefined ? undefined : routeModes[activeDay]}
+          onRouteModeChange={readOnly ? undefined : changeStopRouteMode}
           onTravelChange={readOnly ? undefined : (kind, value) => setTravel((current) => ({ ...current, [kind]: value }))}
           onStopTimeChange={readOnly ? undefined : changeStopTime}
           onSelect={choosePlace} onRemove={readOnly ? undefined : removePlace} onMove={readOnly ? undefined : movePlace} getPlaceInfo={getPlaceInfo} />

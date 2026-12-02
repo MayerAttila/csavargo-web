@@ -1,15 +1,15 @@
 import type { MapPoint } from "@/components/maps/types";
-import type { TripPlan } from "@/lib/api";
+import type { TripPlan, TripRouteMode } from "@/lib/api";
 
-export type TripStop = MapPoint & { arrivalTime?: string };
+export type TripStop = MapPoint & { arrivalTime?: string; incomingMode?: TripRouteMode };
 type SavedStop = TripPlan["days"][number]["stops"][number];
 
 export function storedStop(point: TripStop): SavedStop {
-  return { ...storedPoint(point), arrivalTime: point.arrivalTime };
+  return { ...storedPoint(point), arrivalTime: point.arrivalTime, incomingMode: point.incomingMode };
 }
 
 export function restoreStop(point: SavedStop): TripStop {
-  return { ...restorePoint(point), arrivalTime: point.arrivalTime };
+  return { ...restorePoint(point), arrivalTime: point.arrivalTime, incomingMode: point.incomingMode };
 }
 
 export function compareStopArrival(a: Pick<TripStop, "arrivalTime">, b: Pick<TripStop, "arrivalTime">) {

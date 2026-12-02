@@ -9,6 +9,7 @@ export type SavedLodging = NonNullable<TripPlan["lodging"]>;
 export type TripLodgingTimes = Pick<SavedLodging, "checkInTime" | "checkOutTime">;
 export type TripTravel = Pick<TripPlan, "arrival" | "departure">;
 export type TripTravelLeg = NonNullable<TripTravel["arrival"]>;
+export type TripRouteMode = NonNullable<TripPlan["days"][number]["routeMode"]>;
 export type TripSummary = paths["/api/trips"]["get"]["responses"][200]["content"]["application/json"][number];
 type TripCoverResponse = paths["/api/trips/{slug}/cover"]["get"]["responses"][200]["content"]["application/json"];
 export type CreateTrip = paths["/api/trips"]["post"]["requestBody"]["content"]["application/json"];

@@ -240,6 +240,43 @@ describe("V25: kirándulástervező", () => {
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent(JSON.stringify({ type: "fit", coordinates: [gallery.coordinates] }));
   });
 
+  it("automatically calculates segments and only reloads the one whose transport mode changes", async () => {
+    const user = userEvent.setup();
+    const trip = savedTrip();
+    const park = { id: "park", label: "Park", coordinates: [18.232, 46.08], arrivalTime: "10:00" };
+    const plan = { ...trip.plan, days: [{ date, stops: [{ ...square, arrivalTime: "09:00" }, { ...gallery, arrivalTime: "09:10" }, park] }] };
+    const fetchRoute = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ legs: [
+      { distanceMeters: 1200, durationSeconds: 1040 }, { distanceMeters: 650, durationSeconds: 540 },
+    ] }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ legs: [{ distanceMeters: 1400, durationSeconds: 300 }] }) });
+    vi.stubGlobal("fetch", fetchRoute);
+    vi.mocked(saveTripPlan).mockImplementation(async (_slug, plan) => ({ ...trip, version: 2, plan }));
+    render(<TripPlanner slug={trip.slug} initialSaved={{ ...trip, plan }} />);
+
+    expect(fetchRoute).not.toHaveBeenCalled();
+    expect(await screen.findByText("Kb. 18 perc gyalog")).toBeVisible();
+    expect(screen.getByText("Kb. 9 perc gyalog")).toBeVisible();
+    expect(screen.getByText("Az útra kb. 18 perc kell, a tervben 10 perc van.")).toBeVisible();
+    expect(fetchRoute).toHaveBeenCalledWith("/api/maps/routing", expect.objectContaining({ body: JSON.stringify({ mode: "walk", points: [square.coordinates, gallery.coordinates, park.coordinates] }) }));
+    await user.click(button(`Érkezési idő beállítása: ${gallery.label}, 09:10`));
+    fireEvent.change(screen.getByLabelText(`Tervezett érkezés: ${gallery.label}`), { target: { value: "09:30" } });
+    await user.click(button("Beállítás"));
+    expect(screen.queryByText(/a tervben/)).not.toBeInTheDocument();
+    expect(screen.getByText("Kb. 18 perc gyalog")).toBeVisible();
+    expect(fetchRoute).toHaveBeenCalledTimes(1);
+
+    const controls = within(screen.getByRole("group", { name: `Közlekedés ide: ${gallery.label}` }));
+    await user.click(controls.getByRole("button", { name: "Autó" }));
+    expect(controls.getByRole("button", { name: "Autó" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Kb. 9 perc gyalog")).toBeVisible();
+    expect(await screen.findByText("Kb. 5 perc autóval")).toBeVisible();
+    expect(fetchRoute).toHaveBeenCalledTimes(2);
+    expect(fetchRoute).toHaveBeenLastCalledWith("/api/maps/routing", expect.objectContaining({ body: JSON.stringify({ mode: "drive", points: [square.coordinates, gallery.coordinates] }) }));
+    await user.click(button("Terv mentése"));
+    expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, expect.objectContaining({ days: [expect.objectContaining({ stops: [
+      expect.objectContaining({ id: square.id }), expect.objectContaining({ id: gallery.id, incomingMode: "drive" }), expect.objectContaining({ id: park.id }),
+    ] })] }), trip.version, trip.name);
+  });
+
   it("shows each travel ticket on its day and highlights only the leg with attachments", async () => {
     const user = userEvent.setup();
     const trip = savedTrip(date, "2026-11-19");

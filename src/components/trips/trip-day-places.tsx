@@ -9,6 +9,8 @@ import { TripPlaceSummary } from "./trip-place-summary";
 import type { GetPlaceDetails } from "@/components/maps/use-place-details";
 import { TripStopAttachments, type TripAttachmentScope } from "./trip-stop-attachments";
 import type { TripStop } from "./trip-point";
+import type { TripRouteMode } from "@/lib/api";
+import { TripRouteConnection, useTripDayRoute } from "./trip-day-routing";
 
 type Props = {
   dayNumber: number;
@@ -19,10 +21,15 @@ type Props = {
   onRemove?: (point: MapPoint) => void;
   getPlaceInfo: GetPlaceDetails;
   attachmentScope?: TripAttachmentScope;
+  routeMode?: TripRouteMode;
+  onRouteModeChange?: (id: string, mode: TripRouteMode) => void;
 };
 
-export function TripDayPlaces({ dayNumber, places, onMove, onStopTimeChange, onSelect, onRemove, getPlaceInfo, attachmentScope }: Props) {
+export function TripDayPlaces({ dayNumber, places, onMove, onStopTimeChange, onSelect, onRemove, getPlaceInfo, attachmentScope,
+  routeMode = "walk", onRouteModeChange }: Props) {
   const [expandedId, setExpandedId] = useState<string>();
+  const route = useTripDayRoute(places, routeMode);
+  const { legs, error, retry } = route;
 
   function toggleDetails(point: MapPoint) {
     if (expandedId === point.id) { setExpandedId(undefined); return; }
@@ -30,7 +37,13 @@ export function TripDayPlaces({ dayNumber, places, onMove, onStopTimeChange, onS
     onSelect(point);
   }
 
-  return <SortableTripPlaces dayNumber={dayNumber} places={places} onMove={onMove}
+  return <>
+    <SortableTripPlaces dayNumber={dayNumber} places={places} onMove={onMove}
+    renderConnection={(index) => {
+      const to = places[index];
+      return <TripRouteConnection leg={legs[index - 1]} mode={to.incomingMode ?? routeMode} from={places[index - 1]} to={to}
+        unavailable={Boolean(error)} onModeChange={onRouteModeChange && ((mode) => onRouteModeChange(to.id, mode))} />;
+    }}
     renderPlace={(place, dragHandle) => {
       const expanded = expandedId === place.id;
       const info = expanded ? getPlaceInfo(place) : undefined;
@@ -41,5 +54,12 @@ export function TripDayPlaces({ dayNumber, places, onMove, onStopTimeChange, onS
         onRemove={onRemove ? () => { if (expanded) setExpandedId(undefined); onRemove(place); } : undefined}
         summary={info && <TripPlaceSummary point={info.point} />}
         details={info && <PlaceInfoPanel {...info} layout="grid" autoLoad />} />;
-    }} />;
+    }} />
+    {error && <div className="flex flex-wrap items-center gap-2 text-xs">
+      <p role="alert" className="text-muted-foreground">{error}</p>
+      <button type="button" className="rounded font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand" onClick={retry}>Újrapróbálás</button>
+    </div>}
+    {legs.some(Boolean) && <p className="text-xs text-muted-foreground"><a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer" className="hover:underline">Powered by Geoapify</a>
+      {" · "}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:underline">© OpenStreetMap contributors</a></p>}
+  </>;
 }
