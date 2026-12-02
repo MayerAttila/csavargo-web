@@ -202,9 +202,8 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     {saved && <div className="grid items-start gap-4 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)] 2xl:grid-cols-[minmax(24rem,2fr)_minmax(0,3fr)]">
       <div className="grid min-w-0 gap-4">
         <section aria-label="Szállás" className="min-w-0 rounded-2xl border border-border/80 bg-surface shadow-sm">
-          <TripLodging token={token} lodging={lodging} picking={pickingLodging} onChange={readOnly ? undefined : changeLodging}
+          <TripLodging token={token} proximity={destination?.coordinates} lodging={lodging} picking={pickingLodging} onChange={readOnly ? undefined : changeLodging}
             onManualChange={!readOnly && process.env.NODE_ENV === "development" ? changeManualLodging : undefined}
-            onCancelMapPick={() => setPickingLodging(false)}
             onTimeChange={readOnly ? undefined : (kind, time) => setLodging((current) => current && { ...current, [kind]: time })}
             onToggleMapPick={toggleLodgingMapPick} />
         </section>

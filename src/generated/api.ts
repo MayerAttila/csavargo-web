@@ -414,6 +414,8 @@ export interface operations {
                     /** Format: uuid */
                     session: string;
                     proximity?: (number)[];
+                    /** @enum {string} */
+                    category?: "lodging";
                 };
             };
         };

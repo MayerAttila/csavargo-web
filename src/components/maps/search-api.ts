@@ -46,8 +46,9 @@ async function request<T extends Endpoint>(path: T, body: Payload<T>, signal: Ab
   return response.json();
 }
 
-export async function suggestPlaces(query: string, _token: string, session: string, signal: AbortSignal, proximity?: MapPoint["coordinates"]): Promise<PlaceSuggestion[]> {
-  const data = await request("/api/maps/suggest", { query, session, proximity }, signal);
+export async function suggestPlaces(query: string, _token: string, session: string, signal: AbortSignal,
+  proximity?: MapPoint["coordinates"], category?: Payload<"/api/maps/suggest">["category"]): Promise<PlaceSuggestion[]> {
+  const data = await request("/api/maps/suggest", { query, session, proximity, category }, signal);
   return suggestionsSchema.parse(data).suggestions.slice(0, 5);
 }
 

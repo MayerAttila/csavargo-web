@@ -16,6 +16,8 @@ type PlaceSearchProps = {
   onSelect: (point: MapPoint) => void;
   label?: string;
   hintAsLabel?: boolean;
+  category?: Parameters<typeof suggestPlaces>[5];
+  proximity?: MapPoint["coordinates"];
   autoFocus?: boolean;
   compact?: boolean;
   inputVariant?: InputProps["variant"];
@@ -23,7 +25,7 @@ type PlaceSearchProps = {
   onClearSelection?: () => void;
 };
 
-export function PlaceSearch({ token, onSelect, label, hintAsLabel, autoFocus, compact, inputVariant, selectedValue, onClearSelection }: PlaceSearchProps) {
+export function PlaceSearch({ token, onSelect, label, hintAsLabel, category, proximity, autoFocus, compact, inputVariant, selectedValue, onClearSelection }: PlaceSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,6 +34,7 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, autoFocus, co
   const [retry, setRetry] = useState(0);
   const session = useRef<SearchSession | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const version = useRef(0);
   const listId = useId();
   const enabled = isPublicMapToken(token);
@@ -63,6 +66,7 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, autoFocus, co
   }
 
   const normalizedQuery = query.trim();
+  const [longitude, latitude] = proximity ?? [];
   useEffect(() => {
     if (!enabled || !open || normalizedQuery.length < 3) return;
     const controller = new AbortController();
@@ -78,7 +82,8 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, autoFocus, co
       current.calls++;
       setBusy(true);
       try {
-        const suggestions = await suggestPlaces(normalizedQuery, token, current.id, controller.signal);
+        const bias = longitude !== undefined && latitude !== undefined ? [longitude, latitude] as MapPoint["coordinates"] : undefined;
+        const suggestions = await suggestPlaces(normalizedQuery, token, current.id, controller.signal, bias, category);
         if (!controller.signal.aborted && requestVersion === version.current) {
           const next = { query: normalizedQuery, items: suggestions, session: current.id };
           current.results.set(normalizedQuery, next);
@@ -91,7 +96,7 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, autoFocus, co
       }
     }, 500);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [normalizedQuery, token, enabled, open, retry]);
+  }, [normalizedQuery, token, enabled, open, retry, longitude, latitude, category]);
   useEffect(() => () => { pending.current?.abort(); version.current++; }, []);
 
   async function select(suggestion: PlaceSuggestion) {
@@ -126,7 +131,8 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, autoFocus, co
   return <div className="relative" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) close();
   }}>
-    <Input autoFocus={autoFocus} type="search" variant={inputVariant} label={hintAsLabel ? searchHint : label} value={query || selectedValue || ""} maxLength={256} disabled={(!enabled && !selectedValue) || paused} role="combobox" aria-autocomplete="list"
+    <Input ref={inputRef} autoFocus={autoFocus} type="search" variant={inputVariant} label={hintAsLabel ? searchHint : label} value={query || selectedValue || ""} maxLength={256} disabled={(!enabled && !selectedValue) || paused} role="combobox" aria-autocomplete="list"
+      onClear={inputVariant === "lodging" ? () => { inputRef.current?.focus(); change(""); } : undefined}
       aria-expanded={items.length > 0} aria-controls={listId} aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
       aria-describedby={hint ? `${listId}-hint` : undefined} onChange={(event) => change(event.target.value)}
       onFocus={() => setOpen(true)} onKeyDown={(event) => {

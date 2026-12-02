@@ -17,8 +17,8 @@ const gallery: MapPoint = { id: "mapbox:gallery", label: "Zsolnay Negyed", coord
 vi.mock("@/components/maps/place-search", () => ({
   PlaceSearch: ({ label = "Város, cím vagy látnivaló · legalább 3 karakter", onSelect, selectedValue }: { label?: string; onSelect: (point: MapPoint) => void; selectedValue?: string }) => (
     <div aria-label={label} role="group">
-      {label === "Szállás keresése" && <input aria-label={label} value={selectedValue ?? ""} readOnly />}
-      {(label.startsWith("Úti cél") ? [pecs, budapest] : label === "Szállás keresése" ? [] : [square]).map((point) =>
+      {label === "Szállás neve" && <input aria-label={label} value={selectedValue ?? ""} readOnly />}
+      {(label.startsWith("Úti cél") ? [pecs, budapest] : label === "Szállás neve" ? [] : [square]).map((point) =>
         <button type="button" key={point.id} onClick={() => onSelect(point)}>{point.label}</button>)}
     </div>
   ),
@@ -56,9 +56,9 @@ function savedTrip(start = date, end = start): SavedTripPlan {
 }
 
 describe("V25: kirándulástervező", () => {
-  it.each(["", "test-key"])("V31: development can save manual lodging and times with token %j", async (token) => {
+  it("V31: development can save manual lodging and times without a map token", async () => {
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", token);
+    vi.stubEnv("NEXT_PUBLIC_GEOAPIFY_MAP_KEY", "");
     const trip = savedTrip();
     const lodging = { label: "Belvárosi apartman", checkInTime: "15:00", checkOutTime: "10:00" };
     const updatedPlan = { ...trip.plan, lodging };
@@ -66,7 +66,6 @@ describe("V25: kirándulástervező", () => {
     render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
 
     const user = userEvent.setup();
-    if (token) await user.click(button("Kézi megadás"));
     fireEvent.change(screen.getByLabelText("Szállás neve"), { target: { value: lodging.label } });
     fireEvent.change(screen.getByLabelText("Elfoglalható ettől"), { target: { value: lodging.checkInTime } });
     fireEvent.change(screen.getByLabelText("Elhagyandó eddig"), { target: { value: lodging.checkOutTime } });
@@ -83,13 +82,15 @@ describe("V25: kirándulástervező", () => {
       plan: { destination: pecs, start: date, end: date, days: [] },
     }} />);
     const pick = button("Szállás kiválasztása a térképen");
+    expect(pick).toHaveAccessibleDescription("Jelöld meg a szállás helyét a térképen.");
+    expect(screen.queryByRole("button", { name: "Kézi megadás" })).not.toBeInTheDocument();
     await user.click(button("Múzeumok"));
     await user.click(pick);
     expect(button("Szállások")).toHaveAttribute("aria-pressed", "true");
     expect(button("Múzeumok")).toBeDisabled();
     expect(screen.getByLabelText("Térképszűrő")).toHaveTextContent("lodging");
     await user.click(button("Zsolnay jelölő"));
-    expect(screen.getByRole("textbox", { name: "Szállás keresése" })).toHaveValue(gallery.label);
+    expect(screen.getByRole("textbox", { name: "Szállás neve" })).toHaveValue(gallery.label);
     expect(pick).toHaveAttribute("aria-pressed", "false");
     expect(button("Múzeumok")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("region", { name: "Kiválasztott hely" })).not.toBeInTheDocument();
@@ -98,7 +99,7 @@ describe("V25: kirándulástervező", () => {
     expect(button("Múzeumok")).toHaveAttribute("aria-pressed", "true");
     await user.click(pick);
     await user.click(button("Üres térképpont"));
-    expect(screen.getByRole("textbox", { name: "Szállás keresése" })).toHaveValue("Térképen megjelölt szállás");
+    expect(screen.getByRole("textbox", { name: "Szállás neve" })).toHaveValue("Térképen megjelölt szállás");
     await user.click(pick);
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent(JSON.stringify({
       type: "view", view: { center: [20, 46.075], zoom: 15 },
