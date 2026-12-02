@@ -9,6 +9,7 @@ export type SavedLodging = NonNullable<TripPlan["lodging"]>;
 export type TripLodgingTimes = Pick<SavedLodging, "checkInTime" | "checkOutTime">;
 export type TripTravel = Pick<TripPlan, "arrival" | "departure">;
 export type TripTravelLeg = NonNullable<TripTravel["arrival"]>;
+export type TripRouteMode = NonNullable<TripPlan["days"][number]["routeMode"]>;
 export type TripSummary = paths["/api/trips"]["get"]["responses"][200]["content"]["application/json"][number];
 type TripCoverResponse = paths["/api/trips/{slug}/cover"]["get"]["responses"][200]["content"]["application/json"];
 export type CreateTrip = paths["/api/trips"]["post"]["requestBody"]["content"]["application/json"];
@@ -39,12 +40,15 @@ export async function createTrip(trip: CreateTrip): Promise<SavedTripPlan> {
   return response.json();
 }
 
-export async function saveTripPlan(slug: string, plan: TripPlan, version: number, name: string): Promise<SavedTripPlan> {
+export async function saveTripPlan(slug: string, plan: TripPlan, version: number, name: string, auto = false): Promise<SavedTripPlan> {
+  const body = JSON.stringify({ plan, version, name });
   const response = await fetch(tripApiPath(slug), {
     method: "PUT", credentials: "same-origin", cache: "no-store",
-    headers: { "content-type": "application/json" }, body: JSON.stringify({ plan, version, name }),
+    headers: { "content-type": "application/json" }, body,
+    ...(auto ? { keepalive: new TextEncoder().encode(body).byteLength <= 60_000, signal: AbortSignal.timeout(12_000) } : {}),
   });
   if (response.status === 409) throw new Error("TRIP_CONFLICT");
+  if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429) throw new Error("TRIP_SAVE_REJECTED");
   if (!response.ok) throw new Error("TRIP_UNAVAILABLE");
   return response.json();
 }

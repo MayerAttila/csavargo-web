@@ -13,7 +13,7 @@ export function TripDestination({ token, destination, onChange }: Props) {
   const [editing, setEditing] = useState(false);
 
   if (destination && !editing) return <button type="button" onClick={() => setEditing(true)} aria-label="Úti cél cseréje"
-    className="flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-border/80 bg-surface/85 px-3 text-left text-sm font-semibold hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-brand">
+    className="flex min-h-13 w-full items-center gap-2.5 rounded-2xl border border-brand/25 bg-brand/8 px-3 text-left text-sm font-semibold hover:bg-brand/12 focus-visible:outline-2 focus-visible:outline-brand">
     <HiOutlineMapPin aria-hidden="true" className="size-5 shrink-0 text-brand" />
     <span className="min-w-0 flex-1 wrap-break-word">{destination.label}</span>
     <HiOutlineArrowsRightLeft aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -21,7 +21,7 @@ export function TripDestination({ token, destination, onChange }: Props) {
 
   return <div className="flex items-start gap-2">
     <div className="min-w-0 flex-1">
-      <PlaceSearch token={token} label={destination ? "Úti cél módosítása" : "Úti cél keresése"} autoFocus={editing}
+      <PlaceSearch token={token} category="settlement" label={destination ? "Település módosítása" : "Település keresése"} autoFocus={editing}
         onSelect={(point) => { onChange(point); setEditing(false); }} />
     </div>
     {editing && <button type="button" onClick={() => setEditing(false)}

@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maps/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mapRouteDurations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/maps/suggest": {
         parameters: {
             query?: never;
@@ -432,6 +448,124 @@ export interface operations {
             };
         };
     };
+    mapRouteDurations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "walk" | "drive" | "bicycle";
+                    points: (number)[][];
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        legs: {
+                            distanceMeters: number;
+                            durationSeconds: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description Default Response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "UNAUTHORIZED";
+                        message: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+        };
+    };
     mapSearch_suggest: {
         parameters: {
             query?: never;
@@ -447,7 +581,7 @@ export interface operations {
                     session: string;
                     proximity?: (number)[];
                     /** @enum {string} */
-                    category?: "lodging";
+                    category?: "lodging" | "settlement";
                 };
             };
         };
@@ -1207,7 +1341,11 @@ export interface operations {
                                     address?: string;
                                     locality?: string;
                                     arrivalTime?: string;
+                                    /** @enum {string} */
+                                    incomingMode?: "walk" | "drive" | "bicycle";
                                 }[];
+                                /** @enum {string} */
+                                routeMode?: "walk" | "drive" | "bicycle";
                             }[];
                         };
                     };
@@ -1268,7 +1406,11 @@ export interface operations {
                                     address?: string;
                                     locality?: string;
                                     arrivalTime?: string;
+                                    /** @enum {string} */
+                                    incomingMode?: "walk" | "drive" | "bicycle";
                                 }[];
+                                /** @enum {string} */
+                                routeMode?: "walk" | "drive" | "bicycle";
                             }[];
                         };
                     };
@@ -1391,7 +1533,11 @@ export interface operations {
                                     address?: string;
                                     locality?: string;
                                     arrivalTime?: string;
+                                    /** @enum {string} */
+                                    incomingMode?: "walk" | "drive" | "bicycle";
                                 }[];
+                                /** @enum {string} */
+                                routeMode?: "walk" | "drive" | "bicycle";
                             }[];
                         };
                         attachmentStops?: {
@@ -1399,6 +1545,7 @@ export interface operations {
                             stopDate: string;
                             stopId: string;
                         }[];
+                        attachmentTravelLegs?: ("arrival" | "departure")[];
                     };
                 };
             };
@@ -1500,7 +1647,11 @@ export interface operations {
                                 address?: string;
                                 locality?: string;
                                 arrivalTime?: string;
+                                /** @enum {string} */
+                                incomingMode?: "walk" | "drive" | "bicycle";
                             }[];
+                            /** @enum {string} */
+                            routeMode?: "walk" | "drive" | "bicycle";
                         }[];
                     };
                 };
@@ -1562,7 +1713,11 @@ export interface operations {
                                     address?: string;
                                     locality?: string;
                                     arrivalTime?: string;
+                                    /** @enum {string} */
+                                    incomingMode?: "walk" | "drive" | "bicycle";
                                 }[];
+                                /** @enum {string} */
+                                routeMode?: "walk" | "drive" | "bicycle";
                             }[];
                         };
                     };
@@ -1703,9 +1858,10 @@ export interface operations {
     };
     listTripStopAttachments: {
         parameters: {
-            query: {
-                date: string;
-                stopId: string;
+            query?: {
+                date?: string;
+                stopId?: string;
+                travelLeg?: "arrival" | "departure";
             };
             header?: never;
             path: {
@@ -1782,9 +1938,10 @@ export interface operations {
     };
     uploadTripStopAttachment: {
         parameters: {
-            query: {
-                date: string;
-                stopId: string;
+            query?: {
+                date?: string;
+                stopId?: string;
+                travelLeg?: "arrival" | "departure";
             };
             header?: never;
             path: {
@@ -2830,7 +2987,11 @@ export interface operations {
                                     address?: string;
                                     locality?: string;
                                     arrivalTime?: string;
+                                    /** @enum {string} */
+                                    incomingMode?: "walk" | "drive" | "bicycle";
                                 }[];
+                                /** @enum {string} */
+                                routeMode?: "walk" | "drive" | "bicycle";
                             }[];
                         };
                     };

@@ -43,13 +43,14 @@ describe("protected sidebar", () => {
     expect(markup.querySelector('button[aria-label="Sötét mód"]')).not.toBeNull();
     expect(markup.querySelector('button[aria-label="Világos mód"]')).toBeNull();
   });
-  it("marks the active route, shows user details, and disables planned destinations", () => {
+  it("marks the active route and shows the profile and supported destinations", () => {
     renderShell();
     expect(screen.getByRole("link", { name: "Áttekintés" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Térkép" })).toHaveAttribute("href", "/terkep");
     expect(screen.getByRole("link", { name: "Utazások" })).toHaveAttribute("href", "/utazasok");
-    expect(screen.getByRole("button", { name: "Költségek – hamarosan" })).toBeDisabled();
     const sidebar = within(screen.getByRole("complementary", { name: "Oldalsáv" }));
+    const navigation = within(sidebar.getByRole("navigation", { name: "Fő navigáció" }));
+    expect(navigation.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/attekintes", "/utazasok", "/utitarsak"]);
+    expect(navigation.queryByRole("button")).not.toBeInTheDocument();
     const profile = sidebar.getByRole("link", { name: "Profilom" });
     expect(profile).toHaveAttribute("href", "/profil");
     expect(profile).toHaveTextContent("Teszt Utazó");
@@ -84,6 +85,9 @@ describe("protected sidebar", () => {
     renderShell();
     await userEvent.click(screen.getByRole("button", { name: "Menü megnyitása" }));
     const dialog = screen.getByRole("dialog", { name: "Navigáció" });
+    const navigation = within(within(dialog).getByRole("navigation", { name: "Fő navigáció" }));
+    expect(navigation.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/attekintes", "/utazasok", "/utitarsak"]);
+    expect(navigation.queryByRole("button")).not.toBeInTheDocument();
     expect(document.body).toHaveClass("overflow-hidden");
     const link = within(dialog).getByRole("link", { name: "Profilom" });
     link.addEventListener("click", (event) => event.preventDefault());

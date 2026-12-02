@@ -3,19 +3,13 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { HiOutlineSquares2X2, HiOutlineGlobeEuropeAfrica, HiOutlineCalendarDays, HiOutlineMap,
-  HiOutlineBanknotes, HiOutlineTicket, HiArrowRightOnRectangle, HiOutlineBars3,
+import { HiOutlineSquares2X2, HiOutlineGlobeEuropeAfrica, HiArrowRightOnRectangle, HiOutlineBars3,
   HiOutlineMoon, HiOutlineSun, HiOutlineUsers } from "react-icons/hi2";
 import { Brand } from "@/components/brand";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import type { Me } from "@/lib/api";
 
-const plannedNavigation = [
-  { label: "Útiterv", Icon: HiOutlineCalendarDays },
-  { label: "Költségek", Icon: HiOutlineBanknotes },
-  { label: "Foglalások", Icon: HiOutlineTicket },
-];
 const rowClass = "flex h-11 w-full items-center gap-1.5 lg:h-9 overflow-hidden rounded-lg px-1.5 text-left text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 const slotClass = "flex w-8 shrink-0 items-center justify-center [&>svg]:size-6 [&>svg]:shrink-0";
 const subscribeToHydration = () => () => {};
@@ -41,33 +35,20 @@ function SidebarMenu({ user, pending, onLogout, onCloseMobile, onSelectDesktop, 
       <span className={`${textClass} flex-1 text-base font-bold tracking-tight text-brand`}>csavargó</span>
       {onCloseMobile && <ModalCloseButton label="Menü bezárása" onClose={onCloseMobile} />}
     </header>
-    <nav aria-label="Fő navigáció" className="mt-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-      <p className={`${textClass} mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground`}>Tervezés</p>
-      <div className="space-y-0.5">
-        <Link href="/attekintes" aria-label="Áttekintés" aria-current={active ? "page" : undefined} title="Áttekintés" onClick={onCloseMobile} onNavigate={onSelectDesktop}
-          className={`${rowClass} ${active ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
-          <span className={slotClass}><HiOutlineSquares2X2 aria-hidden="true" /></span>
-          <span className={textClass}>Áttekintés</span>
-        </Link>
-        <Link href="/utazasok" aria-label="Utazások" aria-current={pathname === "/utazasok" ? "page" : pathname?.startsWith("/utazasok/") ? "location" : undefined} title="Utazások" onClick={onCloseMobile} onNavigate={onSelectDesktop}
-          className={`${rowClass} ${pathname === "/utazasok" || pathname?.startsWith("/utazasok/") ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
-          <span className={slotClass}><HiOutlineGlobeEuropeAfrica aria-hidden="true" /></span><span className={textClass}>Utazások</span>
-        </Link>
-        <Link href="/utitarsak" aria-label="Útitársak" aria-current={pathname === "/utitarsak" ? "page" : undefined} title="Útitársak" onClick={onCloseMobile} onNavigate={onSelectDesktop}
-          className={`${rowClass} ${pathname === "/utitarsak" ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
-          <span className={slotClass}><HiOutlineUsers aria-hidden="true" /></span><span className={textClass}>Útitársak</span>
-        </Link>
-        <Link href="/terkep" aria-label="Térkép" aria-current={pathname === "/terkep" ? "page" : undefined} title="Térkép" onClick={onCloseMobile} onNavigate={onSelectDesktop}
-          className={`${rowClass} ${pathname === "/terkep" ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
-          <span className={slotClass}><HiOutlineMap aria-hidden="true" /></span><span className={textClass}>Térkép</span>
-        </Link>
-        {plannedNavigation.map(({ label, Icon }) => <button key={label} type="button" disabled aria-label={`${label} – hamarosan`} title={`${label} – hamarosan`}
-          className={`${rowClass} cursor-not-allowed text-muted-foreground/50`}>
-          <span className={slotClass}><Icon aria-hidden="true" /></span>
-          <span className={`${textClass} flex-1`}>{label}</span>
-          <span className={`${textClass} rounded-md bg-surface-alt px-1.5 py-0.5 text-[9px]`}>Hamarosan</span>
-        </button>)}
-      </div>
+    <nav aria-label="Fő navigáció" className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden">
+      <Link href="/attekintes" aria-label="Áttekintés" aria-current={active ? "page" : undefined} title="Áttekintés" onClick={onCloseMobile} onNavigate={onSelectDesktop}
+        className={`${rowClass} ${active ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
+        <span className={slotClass}><HiOutlineSquares2X2 aria-hidden="true" /></span>
+        <span className={textClass}>Áttekintés</span>
+      </Link>
+      <Link href="/utazasok" aria-label="Utazások" aria-current={pathname === "/utazasok" ? "page" : pathname?.startsWith("/utazasok/") ? "location" : undefined} title="Utazások" onClick={onCloseMobile} onNavigate={onSelectDesktop}
+        className={`${rowClass} ${pathname === "/utazasok" || pathname?.startsWith("/utazasok/") ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
+        <span className={slotClass}><HiOutlineGlobeEuropeAfrica aria-hidden="true" /></span><span className={textClass}>Utazások</span>
+      </Link>
+      <Link href="/utitarsak" aria-label="Útitársak" aria-current={pathname === "/utitarsak" ? "page" : undefined} title="Útitársak" onClick={onCloseMobile} onNavigate={onSelectDesktop}
+        className={`${rowClass} ${pathname === "/utitarsak" ? "bg-brand/10 text-brand" : "text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
+        <span className={slotClass}><HiOutlineUsers aria-hidden="true" /></span><span className={textClass}>Útitársak</span>
+      </Link>
     </nav>
     <footer className="mt-3 shrink-0 space-y-0.5">
       <button type="button" disabled={!hydrated} aria-label={dark ? "Világos mód" : "Sötét mód"} title={dark ? "Világos mód" : "Sötét mód"}

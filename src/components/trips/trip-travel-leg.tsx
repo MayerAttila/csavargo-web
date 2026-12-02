@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { HiOutlineCheck, HiOutlineChevronDown } from "react-icons/hi2";
 import { PiAirplane, PiBoat, PiBus, PiCar, PiDotsThree, PiMinus, PiTrain } from "react-icons/pi";
 import type { TripTravel, TripTravelLeg } from "@/lib/api";
@@ -61,9 +61,10 @@ type Props = {
   kind: keyof TripTravel;
   value?: TripTravelLeg;
   onChange?: (value?: TripTravelLeg) => void;
+  attachment?: ReactNode;
 };
 
-export function TripTravelLegFields({ kind, value, onChange }: Props) {
+export function TripTravelLegFields({ kind, value, onChange, attachment }: Props) {
   if (!onChange && !value) return null;
 
   const arrival = kind === "arrival";
@@ -75,12 +76,13 @@ export function TripTravelLegFields({ kind, value, onChange }: Props) {
     onChange?.(mode || time ? { mode, time } : undefined);
   }
 
-  return <section aria-label={title} className="flex min-w-0 items-center gap-1.5 rounded-xl border border-border/70 bg-surface p-1.5 sm:gap-2">
+  return <section aria-label={title} className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-surface p-1.5 sm:gap-2">
     <h3 className="mr-auto shrink-0 pl-0.5 text-xs font-semibold">{title}</h3>
     {onChange ? <>
       <TripTravelModePicker title={title} mode={mode} onSelect={(value) => change(value, time)} />
       <input type="time" aria-label={`${title} Ideje`} className={`${fieldClass} w-24 min-w-0 px-1 text-xs tabular-nums`}
         value={time ?? ""} onChange={(event) => change(mode, event.currentTarget.value || undefined)} />
+      {attachment}
     </> : <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
       {ModeIcon && <ModeIcon aria-hidden="true" className="size-4 shrink-0" />}
       {mode && modes[mode].label}{mode && time && " · "}{time && <time dateTime={time}>{time}</time>}
