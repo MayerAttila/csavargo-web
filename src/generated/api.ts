@@ -581,7 +581,7 @@ export interface operations {
                     session: string;
                     proximity?: (number)[];
                     /** @enum {string} */
-                    category?: "lodging";
+                    category?: "lodging" | "settlement";
                 };
             };
         };

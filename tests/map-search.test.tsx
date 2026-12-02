@@ -18,6 +18,15 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("V20: Mapbox search", () => {
+  it("requests settlement suggestions without the general address and landmark hint", async () => {
+    render(<PlaceSearch token="test-key" label="Település keresése" category="settlement" onSelect={vi.fn()} />);
+    expect(screen.queryByText(/Város, cím vagy látnivaló/)).not.toBeInTheDocument();
+    search("Bud");
+    await advance();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ query: "Bud", category: "settlement" });
+    expect(screen.getByRole("listbox", { name: "Talált települések" })).toBeVisible();
+  });
+
   it("requests accommodation suggestions near the destination from the lodging field", async () => {
     render(<PlaceSearch token="test-key" label="Szállás neve" category="lodging" proximity={[19.04, 47.49]} onSelect={vi.fn()} />);
     search("Hil");

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { HiOutlineArrowRight, HiOutlineCalendarDays, HiOutlineMapPin, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineArrowRight, HiOutlineCalendarDays, HiOutlineMapPin } from "react-icons/hi2";
 import { PageContent } from "@/components/layout/page-content";
 import { calendarDay, tripDateLabel } from "@/components/trips/trip-calendar";
 import { TripCardCover } from "@/components/trips/trip-card-cover";
+import { NewTripButton } from "@/components/trips/new-trip-button";
 import { getMe, meKey, type Me, type TripSummary } from "@/lib/api";
 
 type Props = {
@@ -29,10 +30,8 @@ export function Dashboard({ initialMe, today, featured, todayStops, inProgress, 
   return <PageContent>
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="min-w-0 wrap-anywhere text-2xl font-bold tracking-tight sm:text-3xl">Szia, {data.user.name}!</h1>
-      {(featured || tripsUnavailable) && <Link href="/utazasok/uj"
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm font-semibold hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand">
-        <HiOutlinePlus aria-hidden="true" className="size-5" /> Új utazás
-      </Link>}
+      {(featured || tripsUnavailable) && <NewTripButton userId={data.user.id} label="Új utazás"
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm font-semibold hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand" />}
     </header>
 
     {featured ? <section aria-labelledby="featured-trip" className="grid overflow-hidden rounded-3xl border border-border bg-surface shadow-sm md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
@@ -71,9 +70,7 @@ export function Dashboard({ initialMe, today, featured, todayStops, inProgress, 
       <div className="space-y-3">
         <h2 id="start-trip" className="text-3xl font-bold tracking-tight sm:text-4xl">Merre indulnál?</h2>
         {!hasTrips && <p className="text-sm text-muted-foreground">Válassz úti célt és időpontot az első utazásodhoz.</p>}
-        <Link href="/utazasok/uj" className={actionClass}><HiOutlinePlus aria-hidden="true" className="size-5" />
-          {hasTrips ? "Új utazás" : "Első utazás létrehozása"}
-        </Link>
+        <NewTripButton userId={data.user.id} label={hasTrips ? "Új utazás" : "Első utazás létrehozása"} className={actionClass} />
       </div>
       <div aria-hidden="true" className="hidden size-32 place-items-center rounded-full border border-brand/20 bg-brand/10 text-brand sm:grid sm:mr-8">
         <HiOutlineMapPin className="size-14" />

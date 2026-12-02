@@ -40,9 +40,10 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, category, pro
   const enabled = isPublicMapToken(token);
   const paused = useSearchPaused();
   const items = open && results?.query === query.trim() ? results.items : [];
-  const searchStatus = paused ? "A helykeresés átmenetileg szünetel." : busy ? "Helyek keresése…"
-    : results?.query === query.trim() && !items.length && open ? "Nincs találat." : undefined;
-  const hint = searchStatus ?? (hintAsLabel ? undefined : searchHint);
+  const settlement = category === "settlement";
+  const searchStatus = paused ? "A helykeresés átmenetileg szünetel." : busy ? (settlement ? "Települések keresése…" : "Helyek keresése…")
+    : results?.query === query.trim() && !items.length && open ? (settlement ? "Nincs ilyen település." : "Nincs találat.") : undefined;
+  const hint = searchStatus ?? (hintAsLabel || settlement ? undefined : searchHint);
   const canRetry = enabled && query.trim().length >= 3;
 
   function cancel() { version.current++; pending.current?.abort(); }
@@ -136,7 +137,7 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, category, pro
       aria-expanded={items.length > 0} aria-controls={listId} aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
       aria-describedby={hint ? `${listId}-hint` : undefined} onChange={(event) => change(event.target.value)}
       onFocus={() => setOpen(true)} onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); close(); }
+        if (event.key === "Escape" && open) { event.preventDefault(); close(); }
         if (event.key === "ArrowDown" && items.length) { event.preventDefault(); setActive((index) => (index + 1) % items.length); }
         if (event.key === "ArrowUp" && items.length) { event.preventDefault(); setActive((index) => (index <= 0 ? items.length - 1 : index - 1)); }
         if (event.key === "Enter") { event.preventDefault(); if (items[active] && !busy) void select(items[active]); }
@@ -146,7 +147,7 @@ export function PlaceSearch({ token, onSelect, label, hintAsLabel, category, pro
       {canRetry && <button type="button" disabled={paused || busy} className="shrink-0 rounded px-1 py-2 text-brand focus-visible:outline-2" onClick={() => { cancel(); session.current?.results.delete(normalizedQuery); setOpen(true); setRetry((value) => value + 1); }}>Újra</button>}
     </div>
     {items.length > 0 && <div className="absolute inset-x-0 top-14 z-20 overflow-hidden rounded-2xl border border-border bg-surface p-1 shadow-xl">
-      <ul id={listId} role="listbox" aria-label="Talált helyek">
+      <ul id={listId} role="listbox" aria-label={settlement ? "Talált települések" : "Talált helyek"}>
       {items.map((item, index) => <li id={`${listId}-${index}`} role="option" aria-selected={active === index} key={item.place_id}
         className={`rounded-xl ${active === index ? "bg-brand/10" : ""}`}>
         <button type="button" tabIndex={-1} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => void select(item)}

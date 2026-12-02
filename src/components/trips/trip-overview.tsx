@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { HiOutlineMapPin, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineMapPin } from "react-icons/hi2";
 import { PageContent } from "@/components/layout/page-content";
 import type { TripSummary } from "@/lib/api";
 import { TripCard, tripCardGrid, tripStatus, statuses, type TripStatus } from "./trip-card";
 import { TripInvitationsInbox } from "./trip-invitations-inbox";
+import { NewTripButton } from "./new-trip-button";
 
 type TripFilter = "all" | TripStatus;
 
@@ -23,9 +23,7 @@ export function TripOverview({ trips, today, userId }: { trips: TripSummary[] | 
   return <PageContent>
     <header className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Utazások</h1>
-      <Link href="/utazasok/uj" className={createClass}>
-        <HiOutlinePlus aria-hidden="true" className="size-5" /> Utazás létrehozása
-      </Link>
+      <NewTripButton userId={userId} label="Utazás létrehozása" className={createClass} />
     </header>
     <TripInvitationsInbox userId={userId} today={today} />
     {trips === null ? <p role="status" className="rounded-2xl border border-border bg-surface p-5 text-sm text-muted-foreground">

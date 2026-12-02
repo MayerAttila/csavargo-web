@@ -2,14 +2,15 @@
 
 import { PageContent } from "@/components/layout/page-content";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { sameMapPlace } from "@/components/maps/map-poi";
 import type { MapCameraCommand, MapPoint } from "@/components/maps/types";
-import { getTripPlan, saveTripPlan, type SavedTripPlan, type TripPlan, type TripRouteMode, type TripTravel } from "@/lib/api";
+import { getTripPlan, type SavedTripPlan, type TripPlan, type TripRouteMode, type TripTravel } from "@/lib/api";
 import { notify } from "@/lib/notifications";
 import { calendarDay, dateInputValue } from "./trip-calendar";
 import { TripAgenda } from "./trip-agenda";
+import { useTripAutosave } from "./trip-autosave";
 import { TripAttachments } from "./trip-stop-attachments";
 import { TripLodging } from "./trip-lodging";
 import { TripPlaceWorkspace } from "./trip-place-workspace";
@@ -60,7 +61,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
       ? { type: "fit", coordinates: openingPlaces.map(({ coordinates }) => coordinates) }
       : { type: "view", view: { center: destination.coordinates, zoom: DESTINATION_PLACE_ZOOM } };
   });
-  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
   const places = activeDay === undefined ? emptyDay : days[activeDay] ?? emptyDay;
   const activeDate = activeDay === undefined ? undefined : dateInputValue(activeDay);
   const attachmentScope = slug && activeDate ? {
@@ -79,52 +80,42 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
     },
   } : undefined;
   const existing = candidate ? places.find((place) => sameMapPlace(place, candidate)) : undefined;
-  const plan: TripPlan | null = saved ? {
-    ...saved.plan,
+  const savedPlan = saved?.plan;
+  const plan = useMemo<TripPlan | null>(() => savedPlan ? {
+    ...savedPlan,
     ...travel,
     lodging,
     days: Object.entries(days).sort(([a], [b]) => Number(a) - Number(b)).flatMap(([day, stops]) => stops?.length
       ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedStop), routeMode: routeModes[Number(day)] }] : []),
-  } : null;
-  const hasChanges = JSON.stringify(plan?.lodging) !== JSON.stringify(saved?.plan.lodging)
-    || JSON.stringify(plan?.arrival) !== JSON.stringify(saved?.plan.arrival)
-    || JSON.stringify(plan?.departure) !== JSON.stringify(saved?.plan.departure)
-    || JSON.stringify(plan?.days) !== JSON.stringify(saved?.plan.days);
+  } : null, [savedPlan, travel, lodging, days, routeModes]);
+  const onSaved = useCallback((updated: SavedTripPlan) => setSaved((current) => ({
+    ...updated,
+    attachmentTravelLegs: current?.attachmentTravelLegs,
+    attachmentStops: current?.attachmentStops?.filter(({ stopDate, stopId }) =>
+      updated.plan.days.some(({ date, stops }) => date === stopDate && stops.some(({ id }) => id === stopId))),
+  })), []);
+  useTripAutosave(slug, plan, saved, onSaved);
 
-  async function save() {
-    if (!slug || readOnly || saving || (saved && !hasChanges)) return;
-    setSaving(true);
+  async function retryLoad() {
+    if (!slug || loading || saved) return;
+    setLoading(true);
     try {
-      if (saved?.version !== undefined && plan) {
-        const updated = await saveTripPlan(slug, plan, saved.version, saved.name);
-        setSaved((current) => ({
-          ...updated,
-          attachmentTravelLegs: current?.attachmentTravelLegs,
-          attachmentStops: current?.attachmentStops?.filter(({ stopDate, stopId }) =>
-            updated.plan.days.some(({ date, stops }) => date === stopDate && stops.some(({ id }) => id === stopId))),
-        }));
-        notify.success("A tervet elmentettük a fiókodba.", { id: "trip-save" });
-      } else {
-        const loaded = await getTripPlan(slug);
-        const { lodging: savedLodging } = loaded.plan;
-        const startDay = initialTripDay(loaded.plan, initialDate);
-        const restoredDays = restoreDays(loaded.plan);
-        setLodging(savedLodging);
-        setTravel({ arrival: loaded.plan.arrival, departure: loaded.plan.departure });
-        setActiveDay(startDay);
-        setDays(restoredDays);
-        setRouteModes(restoreRouteModes(loaded.plan));
-        setCamera(restoredDays[startDay]?.length
-          ? { type: "fit", coordinates: restoredDays[startDay].map(({ coordinates }) => coordinates) }
-          : { type: "view", view: { center: restorePoint(loaded.plan.destination).coordinates, zoom: DESTINATION_PLACE_ZOOM } });
-        setSaved(loaded);
-      }
-    } catch (error) {
-      notify.error(error instanceof Error && error.message === "TRIP_CONFLICT"
-        ? "A tervet időközben máshol módosították. A módosításaid ezen az oldalon maradtak."
-        : saved ? "A mentés nem sikerült. Próbáld újra." : "A terv betöltése nem sikerült. Próbáld újra.", { id: "trip-save" });
+      const loaded = await getTripPlan(slug);
+      const startDay = initialTripDay(loaded.plan, initialDate);
+      const restoredDays = restoreDays(loaded.plan);
+      setLodging(loaded.plan.lodging);
+      setTravel({ arrival: loaded.plan.arrival, departure: loaded.plan.departure });
+      setActiveDay(startDay);
+      setDays(restoredDays);
+      setRouteModes(restoreRouteModes(loaded.plan));
+      setCamera(restoredDays[startDay]?.length
+        ? { type: "fit", coordinates: restoredDays[startDay].map(({ coordinates }) => coordinates) }
+        : { type: "view", view: { center: restorePoint(loaded.plan.destination).coordinates, zoom: DESTINATION_PLACE_ZOOM } });
+      setSaved(loaded);
+    } catch {
+      notify.error("A terv betöltése nem sikerült. Próbáld újra.", { id: "trip-load" });
     } finally {
-      setSaving(false);
+      setLoading(false);
     }
   }
 
@@ -246,15 +237,13 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
       </p> : <div className="flex flex-wrap items-center gap-2">
         {saved && slug && <Link href={`/utazasok/${encodeURIComponent(slug)}/meghivasok`} prefetch={false}
           className="inline-flex min-h-10 items-center rounded-xl border border-border px-3 text-sm font-semibold hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-brand">Útitárs meghívása</Link>}
-        <p role="status" className="text-xs text-muted-foreground">
-          {!saved ? "A mentett terv lekérése sikertelen volt. Újra megpróbálhatod ezen az oldalon."
-            : hasChanges ? "Mentetlen módosítások"
-            : "Mentve a fiókodba"}
-        </p>
-        <button type="button" disabled={saving || Boolean(saved && !hasChanges)} onClick={() => void save()}
-          className="min-h-10 rounded-xl bg-action px-3 text-sm font-semibold text-white hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-45">
-          {saving ? "Folyamatban…" : !saved ? "Újrapróbálás" : "Terv mentése"}
-        </button>
+        {!saved && <>
+          <p role="status" className="text-xs text-muted-foreground">A mentett terv lekérése sikertelen volt.</p>
+          <button type="button" disabled={loading} onClick={() => void retryLoad()}
+            className="min-h-10 rounded-xl bg-action px-3 text-sm font-semibold text-white hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-45">
+            {loading ? "Betöltés…" : "Újrapróbálás"}
+          </button>
+        </>}
       </div>}
     </header>
 

@@ -45,7 +45,7 @@ export function TripLodging({ token, proximity, lodging, picking, onChange, onMa
       {canUseMap && (onChange || mapped) && <div className="group/pin relative shrink-0">
         <button type="button" onClick={onToggleMapPick} aria-label={mapLabel} aria-describedby={tooltipId}
           aria-pressed={onChange ? picking : undefined}
-          className={`peer/pin grid size-12 place-items-center rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${picking ? "bg-brand/15 text-brand" : "bg-background text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
+          className={`peer/pin grid size-13 place-items-center rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${picking ? "bg-brand/15 text-brand" : "bg-background text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
           <HiOutlineMapPin aria-hidden="true" className="size-5" />
         </button>
         <span id={tooltipId} role="tooltip"

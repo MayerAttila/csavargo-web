@@ -1,13 +1,17 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NewTripButton } from "@/components/trips/new-trip-button";
 import { TripForm } from "@/components/trips/trip-form";
 import { TripPlanner } from "@/components/trips/trip-planner";
 import type { MapCanvasProps } from "@/components/maps/map-canvas";
 import type { MapPoint } from "@/components/maps/types";
-import { getTripPlan, saveTripPlan, type SavedTripPlan } from "@/lib/api";
+import { createTrip, getTripPlan, saveTripPlan, type SavedTripPlan } from "@/lib/api";
 import { notify } from "@/lib/notifications";
 import { findSamplePlace } from "@/components/maps/search-api";
+import { sendTripInvitation } from "@/lib/trip-invitations-api";
+import { getCompanions } from "@/lib/companions-api";
 
 const pecs: MapPoint = { id: "pecs", label: "Pécs", coordinates: [18.23, 46.07] };
 const budapest: MapPoint = { id: "budapest", label: "Budapest", coordinates: [19.04, 47.49] };
@@ -18,7 +22,7 @@ vi.mock("@/components/maps/place-search", () => ({
   PlaceSearch: ({ label = "Város, cím vagy látnivaló · legalább 3 karakter", onSelect, selectedValue }: { label?: string; onSelect: (point: MapPoint) => void; selectedValue?: string }) => (
     <div aria-label={label} role="group">
       {label === "Szállás neve" && <input aria-label={label} value={selectedValue ?? ""} readOnly />}
-      {(label.startsWith("Úti cél") ? [pecs, budapest] : label === "Szállás neve" ? [] : [square]).map((point) =>
+      {(label.startsWith("Település") ? [pecs, budapest] : label === "Szállás neve" ? [] : [square]).map((point) =>
         <button type="button" key={point.id} onClick={() => onSelect(point)}>{point.label}</button>)}
     </div>
   ),
@@ -37,13 +41,22 @@ vi.mock("@/components/maps/map-canvas", () => ({
   ),
 }));
 
-const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/api", () => ({ createTrip: vi.fn(), getTripPlan: vi.fn(), saveTripPlan: vi.fn() }));
-vi.mock("@/lib/notifications", () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/lib/trip-invitations-api", () => ({ sendTripInvitation: vi.fn() }));
+vi.mock("@/lib/companions-api", () => ({ getCompanions: vi.fn() }));
+vi.mock("@/lib/notifications", () => ({ notify: { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/components/maps/search-api", () => ({ findSamplePlace: vi.fn() }));
 
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
+beforeAll(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function(this: HTMLDialogElement) { this.open = true; } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function(this: HTMLDialogElement) { this.open = false; } });
+});
+beforeEach(() => {
+  vi.mocked(saveTripPlan).mockReset().mockImplementation(async (slug, plan, version, name) => ({ slug, plan, version: version + 1, name }));
+});
 
 const button = (name: string) => screen.getByRole("button", { name, exact: true });
 const dayButton = (day: number) => within(screen.getByRole("group", { name: "Napválasztó" }))
@@ -65,12 +78,13 @@ describe("V25: kirándulástervező", () => {
     vi.mocked(saveTripPlan).mockResolvedValue({ ...trip, version: 2, plan: updatedPlan });
     render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
 
-    const user = userEvent.setup();
     fireEvent.change(screen.getByLabelText("Szállás neve"), { target: { value: lodging.label } });
     fireEvent.change(screen.getByLabelText("Elfoglalható ettől"), { target: { value: lodging.checkInTime } });
     fireEvent.change(screen.getByLabelText("Elhagyandó eddig"), { target: { value: lodging.checkOutTime } });
-    await user.click(button("Terv mentése"));
-    expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, updatedPlan, trip.version, trip.name);
+    expect(screen.queryByRole("button", { name: "Terv mentése" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Mentetlen módosítások")).not.toBeInTheDocument();
+    await waitFor(() => expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, updatedPlan, trip.version, trip.name, true));
+    expect(saveTripPlan).toHaveBeenCalledTimes(1);
   });
 
   it("V31: chooses a mapped place or coordinate as lodging without adding a daily stop", async () => {
@@ -122,7 +136,7 @@ describe("V25: kirándulástervező", () => {
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent(
       JSON.stringify({ type: "view", view: { center: lodging.coordinates, zoom: 15 } }),
     );
-    expect(button("Terv mentése")).toBeDisabled();
+    expect(saveTripPlan).not.toHaveBeenCalled();
   });
 
   it("retries an unavailable plan and restores the saved itinerary", async () => {
@@ -137,7 +151,6 @@ describe("V25: kirándulástervező", () => {
     await user.click(button("Újrapróbálás"));
     expect(await screen.findByRole("heading", { name: "Pécs" })).toBeVisible();
     expect(dayList(1)).toHaveTextContent("Széchenyi tér");
-    expect(button("Terv mentése")).toBeDisabled();
     expect(saveTripPlan).not.toHaveBeenCalled();
   });
 
@@ -148,10 +161,69 @@ describe("V25: kirándulástervező", () => {
     render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
     await user.click(button("Széchenyi tér"));
     await user.click(button("Hozzáadás ehhez a naphoz"));
-    await user.click(button("Terv mentése"));
     await waitFor(() => expect(notify.error).toHaveBeenCalledWith(expect.stringContaining("máshol módosították"), expect.anything()));
     expect(dayList(1)).toHaveTextContent("Széchenyi tér");
-    expect(button("Terv mentése")).toBeEnabled();
+    expect(saveTripPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves edits made during an in-flight write using the new revision", async () => {
+    const user = userEvent.setup();
+    const trip = savedTrip();
+    let finish!: () => void;
+    vi.mocked(saveTripPlan).mockImplementationOnce((slug, plan, version, name) => new Promise((resolve) => {
+      finish = () => resolve({ slug, plan, version: version + 1, name });
+    }));
+    render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
+    await user.click(button("Széchenyi tér"));
+    await user.click(button("Hozzáadás ehhez a naphoz"));
+    await waitFor(() => expect(saveTripPlan).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("Érkezés Ideje"), { target: { value: "08:30" } });
+    expect(saveTripPlan).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() => expect(saveTripPlan).toHaveBeenLastCalledWith(trip.slug,
+      expect.objectContaining({ arrival: { time: "08:30" }, days: [expect.objectContaining({ date, stops: [expect.objectContaining({ id: square.id })] })] }),
+      trip.version + 1, trip.name, true));
+  });
+
+  it("retries the same write after a temporary failure before saving newer edits", async () => {
+    const trip = savedTrip();
+    const save = vi.mocked(saveTripPlan);
+    save.mockRejectedValueOnce(new Error("TRIP_UNAVAILABLE"));
+    render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
+    const arrival = screen.getByLabelText("Érkezés Ideje");
+    fireEvent.change(arrival, { target: { value: "08:30" } });
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith(expect.stringContaining("újrapróbáljuk"), expect.anything()));
+    fireEvent.change(arrival, { target: { value: "09:30" } });
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3), { timeout: 3500 });
+    expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
+    expect(save).toHaveBeenLastCalledWith(trip.slug, expect.objectContaining({ arrival: { time: "09:30" } }), trip.version + 1, trip.name, true);
+  });
+
+  it("flushes a pending change when leaving the planner", () => {
+    const trip = savedTrip();
+    const { unmount } = render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
+    fireEvent.change(screen.getByLabelText("Érkezés Ideje"), { target: { value: "08:30" } });
+    expect(saveTripPlan).not.toHaveBeenCalled();
+    unmount();
+    expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, expect.objectContaining({ arrival: { time: "08:30" } }), trip.version, trip.name, true);
+  });
+
+  it("keeps multiple place cards open and closes only the selected card", async () => {
+    const trip = savedTrip();
+    trip.plan.days = [{ date, stops: [square, gallery] }];
+    const user = userEvent.setup();
+    render(<TripPlanner slug={trip.slug} initialSaved={trip} />);
+    const list = within(dayList(1));
+    const first = list.getByRole("button", { name: square.label, exact: true });
+    const second = list.getByRole("button", { name: gallery.label, exact: true });
+    await user.click(first);
+    await user.click(second);
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    await user.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(second).toHaveAttribute("aria-expanded", "true");
   });
 
   it("V27: applies map filters directly and keeps the itinerary", async () => {
@@ -271,10 +343,9 @@ describe("V25: kirándulástervező", () => {
     expect(await screen.findByText("Kb. 5 perc autóval")).toBeVisible();
     expect(fetchRoute).toHaveBeenCalledTimes(2);
     expect(fetchRoute).toHaveBeenLastCalledWith("/api/maps/routing", expect.objectContaining({ body: JSON.stringify({ mode: "drive", points: [square.coordinates, gallery.coordinates] }) }));
-    await user.click(button("Terv mentése"));
-    expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, expect.objectContaining({ days: [expect.objectContaining({ stops: [
+    await waitFor(() => expect(saveTripPlan).toHaveBeenLastCalledWith(trip.slug, expect.objectContaining({ days: [expect.objectContaining({ stops: [
       expect.objectContaining({ id: square.id }), expect.objectContaining({ id: gallery.id, incomingMode: "drive" }), expect.objectContaining({ id: park.id }),
-    ] })] }), trip.version, trip.name);
+    ] })] }), expect.any(Number), trip.name, true));
   });
 
   it("shows each travel ticket on its day and highlights only the leg with attachments", async () => {
@@ -309,11 +380,10 @@ describe("V25: kirándulástervező", () => {
     expect(within(dayList(1)).getAllByRole("listitem")[0]).toHaveTextContent("09:15");
 
     vi.mocked(saveTripPlan).mockImplementation(async (_slug, plan) => ({ ...trip, version: 2, plan }));
-    await user.click(button("Terv mentése"));
-    expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, expect.objectContaining({ days: [{ date, stops: [
+    await waitFor(() => expect(saveTripPlan).toHaveBeenLastCalledWith(trip.slug, expect.objectContaining({ days: [{ date, stops: [
       expect.objectContaining({ id: square.id, arrivalTime: "09:15" }),
       expect.objectContaining({ id: gallery.id, arrivalTime: "10:30" }),
-    ] }] }), trip.version, trip.name);
+    ] }] }), expect.any(Number), trip.name, true));
 
     await user.click(button(`Érkezési idő beállítása: ${square.label}, 09:15`));
     await user.click(button("Idő törlése"));
@@ -393,12 +463,61 @@ describe("V25: kirándulástervező", () => {
   });
 });
 
-describe("Utazás szerkesztése", () => {
-  beforeAll(() => {
-    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function(this: HTMLDialogElement) { this.open = true; } });
-    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function(this: HTMLDialogElement) { this.open = false; } });
+describe("Új utazás", () => {
+  it("opens the form in a modal and navigates to the planner only after creation", async () => {
+    const user = userEvent.setup();
+    const trip = savedTrip();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(getCompanions).mockResolvedValue({ accepted: [], incoming: [], outgoing: [] });
+    vi.mocked(createTrip).mockResolvedValueOnce(trip);
+    render(<QueryClientProvider client={client}><NewTripButton userId="owner" label="Új utazás" className="" /></QueryClientProvider>);
+
+    expect(getCompanions).not.toHaveBeenCalled();
+    await user.click(button("Új utazás"));
+    let dialog = within(screen.getByRole("dialog", { name: "Új utazás" }));
+    expect(await dialog.findByText(/Még nincs elfogadott útitársad/)).toBeVisible();
+    expect(router.push).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Bezárás" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(createTrip).not.toHaveBeenCalled();
+
+    await user.click(button("Új utazás"));
+    dialog = within(screen.getByRole("dialog", { name: "Új utazás" }));
+    await user.click(dialog.getByRole("button", { name: "Pécs" }));
+    fireEvent.change(dialog.getByLabelText("Kezdő dátum"), { target: { value: date } });
+    fireEvent.change(dialog.getByLabelText("Záró dátum"), { target: { value: date } });
+    await user.click(dialog.getByRole("button", { name: "Utazás létrehozása" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/utazasok/${trip.slug}`));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("invites selected companions after creation and retries only failed invitations", async () => {
+    const user = userEvent.setup();
+    const trip = savedTrip();
+    vi.mocked(createTrip).mockResolvedValueOnce(trip);
+    vi.mocked(sendTripInvitation).mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Próbáld újra később.")).mockResolvedValueOnce(undefined);
+    render(<TripForm companions={[{ id: "anna", name: "Anna" }, { id: "bence", name: "Bence" }, { id: "csilla", name: "Csilla" }]} />);
+
+    await user.click(button("Pécs"));
+    fireEvent.change(screen.getByLabelText("Kezdő dátum"), { target: { value: date } });
+    fireEvent.change(screen.getByLabelText("Záró dátum"), { target: { value: date } });
+    await user.click(screen.getByRole("checkbox", { name: "Anna" }));
+    await user.click(screen.getByRole("checkbox", { name: "Bence" }));
+    expect(sendTripInvitation).not.toHaveBeenCalled();
+    await user.click(button("Létrehozás és meghívás"));
+
+    expect(await screen.findByRole("heading", { name: "Az utazás létrejött" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Elküldésre váró meghívók" })).toHaveTextContent("Bence");
+    expect(vi.mocked(sendTripInvitation).mock.calls).toEqual([[trip.slug, "anna"], [trip.slug, "bence"]]);
+    await user.click(button("Meghívók újrapróbálása"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/utazasok/${trip.slug}`));
+    expect(createTrip).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendTripInvitation).mock.calls).toEqual([[trip.slug, "anna"], [trip.slug, "bence"], [trip.slug, "bence"]]);
+  });
+});
+
+describe("Utazás szerkesztése", () => {
   it("retains lodging and in-range stops, and confirms removing out-of-range days", async () => {
     const user = userEvent.setup();
     const trip = savedTrip(date, "2026-11-20");

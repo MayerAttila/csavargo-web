@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { HiOutlineArrowDownTray, HiOutlineTicket, HiOutlineXMark, HiTicket } from "react-icons/hi2";
 import type { operations } from "@/generated/api";
 import type { TripTravel } from "@/lib/api";
@@ -65,6 +65,8 @@ export function TripAttachments({ slug, label, target, saved = true, hasAttachme
   const base = `/api/trips/${encodeURIComponent(slug)}/attachments`;
   const listUrl = `${base}?${new URLSearchParams(target)}`;
   useEffect(() => () => listRequest.current?.abort(), []);
+  const loadWhenSaved = useEffectEvent(() => { if (dialog.current?.open) void loadFiles(); });
+  useEffect(() => { if (saved) loadWhenSaved(); }, [saved]);
 
   async function loadFiles() {
     listRequest.current?.abort();
@@ -158,7 +160,7 @@ export function TripAttachments({ slug, label, target, saved = true, hasAttachme
           <HiOutlineXMark aria-hidden="true" className="size-5" />
         </button>
       </header>
-      {!saved ? <p className="text-sm text-muted-foreground">A csatoláshoz előbb mentsd az útitervet.</p>
+      {!saved ? <p role="status" className="text-sm text-muted-foreground">A fájlfeltöltés a program automatikus mentése után lesz elérhető.</p>
         : loading ? <p role="status" className="text-sm text-muted-foreground">Csatolmányok betöltése…</p>
         : listReady ? <>
           {files.length ? <ul className="mb-4 divide-y divide-border rounded-xl border border-border">

@@ -27,14 +27,19 @@ type Props = {
 
 export function TripDayPlaces({ dayNumber, places, onMove, onStopTimeChange, onSelect, onRemove, getPlaceInfo, attachmentScope,
   routeMode = "walk", onRouteModeChange }: Props) {
-  const [expandedId, setExpandedId] = useState<string>();
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const route = useTripDayRoute(places, routeMode);
   const { legs, error, retry } = route;
 
   function toggleDetails(point: MapPoint) {
-    if (expandedId === point.id) { setExpandedId(undefined); return; }
-    setExpandedId(point.id);
-    onSelect(point);
+    const expanded = expandedIds.has(point.id);
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (expanded) next.delete(point.id);
+      else next.add(point.id);
+      return next;
+    });
+    if (!expanded) onSelect(point);
   }
 
   return <>
@@ -45,13 +50,13 @@ export function TripDayPlaces({ dayNumber, places, onMove, onStopTimeChange, onS
         unavailable={Boolean(error)} onModeChange={onRouteModeChange && ((mode) => onRouteModeChange(to.id, mode))} />;
     }}
     renderPlace={(place, dragHandle) => {
-      const expanded = expandedId === place.id;
+      const expanded = expandedIds.has(place.id);
       const info = expanded ? getPlaceInfo(place) : undefined;
       return <TripPlaceRow label={place.label} expanded={expanded} dragHandle={dragHandle}
         arrivalTime={place.arrivalTime} onTimeChange={onStopTimeChange && ((time) => onStopTimeChange(place.id, time))}
         attachments={attachmentScope && <TripStopAttachments scope={attachmentScope} stopId={place.id} label={place.label} />}
         onToggle={() => toggleDetails(place)}
-        onRemove={onRemove ? () => { if (expanded) setExpandedId(undefined); onRemove(place); } : undefined}
+        onRemove={onRemove ? () => { if (expanded) toggleDetails(place); onRemove(place); } : undefined}
         summary={info && <TripPlaceSummary point={info.point} />}
         details={info && <PlaceInfoPanel {...info} layout="grid" autoLoad />} />;
     }} />

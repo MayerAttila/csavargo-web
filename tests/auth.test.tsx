@@ -117,7 +117,7 @@ describe("Hungarian auth UI", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><Dashboard initialMe={me} today="2026-12-02" upcoming={[]} inProgress={false}
       tripsUnavailable={false} hasTrips={false} /></QueryClientProvider>);
-    expect(screen.getByRole("link", { name: "Első utazás létrehozása" })).toHaveAttribute("href", "/utazasok/uj");
+    expect(screen.getByRole("button", { name: "Első utazás létrehozása" })).toHaveAttribute("aria-haspopup", "dialog");
     expect(screen.queryByRole("button", { name: "Megerősítő levél újraküldése" })).not.toBeInTheDocument();
   });
   it("resends the confirmation email from the profile action", async () => {
