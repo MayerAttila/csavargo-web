@@ -41,3 +41,36 @@ export function formatOpeningHours(periods: OpeningPeriod[]) {
   return [1, 2, 3, 4, 5, 6, 0].map((day) => ({ day: days[day], hours: alwaysOpen ? "0–24" : periods.filter((period) => period.open.day === day).map((period) =>
     period.close ? `${time(period.open.time)}–${time(period.close.time)}` : `${time(period.open.time)}–nincs zárási adat`).join(", ") || "Zárva" }));
 }
+
+const monthLabels: Record<string, string> = {
+  Jan: "jan.", Feb: "febr.", Mar: "márc.", Apr: "ápr.", May: "máj.", Jun: "jún.",
+  Jul: "júl.", Aug: "aug.", Sep: "szept.", Oct: "okt.", Nov: "nov.", Dec: "dec.",
+};
+const dayLabels: Record<string, string> = {
+  Mo: "hétfő", Tu: "kedd", We: "szerda", Th: "csütörtök", Fr: "péntek", Sa: "szombat", Su: "vasárnap",
+  PH: "munkaszüneti napokon",
+};
+const monthToken = Object.keys(monthLabels).join("|");
+const dayToken = Object.keys(dayLabels).join("|");
+const dayRange = "(?:" + dayToken + ")(?:-(?:" + dayToken + "))?";
+const timeRange = "\\d{2}:\\d{2}-\\d{2}:\\d{2}";
+const openingRule = new RegExp(
+  "^(?:(" + monthToken + ") (\\d{1,2})\\s*-\\s*(" + monthToken + ") (\\d{1,2})\\s+)?"
+  + "(?:(" + dayRange + "(?:\\s*,\\s*" + dayRange + ")*)\\s+)?"
+  + "(off|closed|" + timeRange + "(?:\\s*,\\s*" + timeRange + ")*)$",
+);
+
+export function formatOpeningHoursText(text: string) {
+  // Semicolons inside quoted provider notes are part of the rule.
+  return text.split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((part) => part.trim()).filter(Boolean).map((rule) => {
+    if (rule === "24/7") return { days: "mindennap", hours: "0–24" };
+    const match = openingRule.exec(rule);
+    if (!match) return { text: rule };
+    const [, fromMonth, fromDay, toMonth, toDay, weekday, hours] = match;
+    return {
+      season: fromMonth ? [monthLabels[fromMonth] + " " + Number(fromDay) + ".", monthLabels[toMonth] + " " + Number(toDay) + "."].join(" – ") : undefined,
+      days: weekday?.split(/\s*,\s*/).map((day) => day.split("-").map((code) => dayLabels[code]).join("–")).join(", "),
+      hours: hours === "off" || hours === "closed" ? "Zárva" : hours.split(/\s*,\s*/).map((range) => range.replace("-", "–")).join(", "),
+    };
+  });
+}

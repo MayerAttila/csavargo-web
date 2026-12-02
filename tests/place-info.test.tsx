@@ -39,6 +39,20 @@ describe("place information", () => {
     expect(screen.getAllByText("Nincs adat")).toHaveLength(3); expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(formatOpeningHours([{ open: { day: 0, time: "0000" } }]).every((day) => day.hours === "0–24")).toBe(true);
   });
+
+  it("shows seasonal provider hours and holiday exceptions as separate Hungarian rows", () => {
+    const openingHoursText = 'Jan 01-Feb 29 Mo-Fr 08:00-16:00; Mar 01-Oct 23 Mo-Fr 08:00-18:00; PH off; Mo 08:00-14:00 "by appointment; call"';
+    render(<PlaceInfoPanel layout="grid" point={{ id: "p", label: "Arborétum", coordinates: [19, 47], info: { openingHoursText } }} />);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toHaveTextContent("jan. 1. – febr. 29.");
+    expect(rows[0]).toHaveTextContent("hétfő–péntek");
+    expect(rows[0]).toHaveTextContent("08:00–16:00");
+    expect(rows[1]).toHaveTextContent("márc. 1. – okt. 23.");
+    expect(rows[2]).toHaveTextContent("munkaszüneti napokon");
+    expect(rows[2]).toHaveTextContent("Zárva");
+    expect(rows[3]).toHaveTextContent('Mo 08:00-14:00 "by appointment; call"');
+  });
   it("shows pending state and supports retry after a delivery error", () => {
     const onRetry = vi.fn(); const point = { id: "p", label: "Hely", coordinates: [19, 47] as [number, number] };
     const { rerender } = render(<PlaceInfoPanel point={point} status="loading" onRetry={onRetry} />);

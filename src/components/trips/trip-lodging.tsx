@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { HiOutlineMapPin } from "react-icons/hi2";
 import { isPublicMapToken } from "@/components/maps/map-errors";
 import { PlaceSearch } from "@/components/maps/place-search";
@@ -13,34 +13,28 @@ const timeFields = [
 
 type Props = {
   token: string;
+  proximity?: MapPoint["coordinates"];
   lodging?: SavedLodging;
   picking: boolean;
   onChange?: (point?: MapPoint) => void;
   onManualChange?: (label: string) => void;
   onTimeChange?: (kind: keyof TripLodgingTimes, time?: string) => void;
   onToggleMapPick: () => void;
-  onCancelMapPick: () => void;
 };
 
-export function TripLodging({ token, lodging, picking, onChange, onManualChange, onTimeChange, onToggleMapPick, onCancelMapPick }: Props) {
+export function TripLodging({ token, proximity, lodging, picking, onChange, onManualChange, onTimeChange, onToggleMapPick }: Props) {
   const canUseMap = isPublicMapToken(token);
   const mapped = lodging && "coordinates" in lodging ? lodging : undefined;
-  const [preferManual, setManual] = useState(() => !canUseMap || Boolean(lodging && !mapped));
-  const manual = Boolean(onManualChange) && preferManual;
+  const manual = !canUseMap && Boolean(onManualChange);
   const [manualName, setManualName] = useState(lodging?.label ?? "");
-
-  function toggleManual() {
-    setManual(!manual);
-    if (!manual) {
-      setManualName(lodging?.label ?? "");
-      onCancelMapPick();
-    }
-  }
+  const tooltipId = useId();
+  const mapLabel = onChange ? "Szállás kiválasztása a térképen" : "Szállás megjelenítése a térképen";
 
   return <div className="px-4 py-2 sm:px-5">
-    <div className="flex items-start gap-1">
+    <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        {onChange && !manual ? <PlaceSearch token={token} label="Szállás keresése" inputVariant="lodging" compact
+        {onChange && !manual ? <PlaceSearch token={token} label="Szállás neve" inputVariant="lodging" compact
+          category="lodging" proximity={proximity}
           selectedValue={lodging?.label} onSelect={onChange} onClearSelection={() => onChange(undefined)} />
           : onManualChange ? <Input variant="lodging" label="Szállás neve" value={manualName} maxLength={200}
             onChange={(event) => {
@@ -48,17 +42,18 @@ export function TripLodging({ token, lodging, picking, onChange, onManualChange,
               onManualChange(event.currentTarget.value.trim());
             }} /> : <Input variant="lodging" value={lodging?.label ?? ""} readOnly />}
       </div>
-      {canUseMap && (onChange ? !manual : mapped) && <button type="button" onClick={onToggleMapPick}
-        aria-label={onChange ? "Szállás kiválasztása a térképen" : "Szállás megjelenítése a térképen"}
-        aria-pressed={onChange ? picking : undefined}
-        className={`grid h-11 w-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-alt hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50 ${picking ? "bg-brand/15 text-foreground" : ""}`}>
-        <HiOutlineMapPin aria-hidden="true" className="size-5" />
-      </button>}
+      {canUseMap && (onChange || mapped) && <div className="group/pin relative shrink-0">
+        <button type="button" onClick={onToggleMapPick} aria-label={mapLabel} aria-describedby={tooltipId}
+          aria-pressed={onChange ? picking : undefined}
+          className={`peer/pin grid size-12 place-items-center rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${picking ? "bg-brand/15 text-brand" : "bg-background text-muted-foreground hover:bg-surface-alt hover:text-foreground"}`}>
+          <HiOutlineMapPin aria-hidden="true" className="size-5" />
+        </button>
+        <span id={tooltipId} role="tooltip"
+          className="pointer-events-none invisible absolute top-full right-0 z-30 mt-1.5 w-max max-w-52 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground shadow-lg group-hover/pin:visible peer-focus-visible/pin:visible">
+          {onChange ? "Jelöld meg a szállás helyét a térképen." : "Mutasd a szállás helyét a térképen."}
+        </span>
+      </div>}
     </div>
-    {canUseMap && onManualChange && <button type="button" onClick={toggleManual}
-      className="mt-1 cursor-pointer rounded-md px-1 py-1 text-xs text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand">
-      {manual ? "Szállás keresése" : "Kézi megadás"}
-    </button>}
     {mapped?.address && mapped.address !== mapped.label &&
       <p className="mt-1 wrap-break-word px-1 text-xs text-muted-foreground">{mapped.address}</p>}
     {lodging && (onTimeChange || lodging.checkInTime || lodging.checkOutTime) &&

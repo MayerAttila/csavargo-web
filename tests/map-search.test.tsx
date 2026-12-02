@@ -18,6 +18,21 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("V20: Mapbox search", () => {
+  it("requests accommodation suggestions near the destination from the lodging field", async () => {
+    render(<PlaceSearch token="test-key" label="Szállás neve" category="lodging" proximity={[19.04, 47.49]} onSelect={vi.fn()} />);
+    search("Hil");
+    await advance();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      query: "Hil", category: "lodging", proximity: [19.04, 47.49],
+    });
+  });
+  it("uses the search hint as the field label without repeating it below", () => {
+    const hint = "Város, cím vagy látnivaló · legalább 3 karakter";
+    render(<PlaceSearch token="test-key" onSelect={vi.fn()} hintAsLabel />);
+    expect(screen.getByRole("combobox", { name: hint })).toBeVisible();
+    expect(screen.getAllByText(hint)).toHaveLength(1);
+  });
   it("uses canonical category IDs and bounds, and parses only valid place results", async () => {
     fetchMock.mockResolvedValueOnce(response({ listItems: [{ canonical_id: "museum", name: "Múzeum" }] }));
     fetchMock.mockResolvedValueOnce(response({ features: [feature, null] }));
@@ -66,9 +81,10 @@ describe("V20: Mapbox search", () => {
   });
   it("clears a selected value even when no search text is present", async () => {
     const onClearSelection = vi.fn();
-    render(<PlaceSearch token="test-key" selectedValue="Pécsi Hotel" onSelect={vi.fn()} onClearSelection={onClearSelection} />);
-    search("");
+    render(<PlaceSearch token="test-key" inputVariant="lodging" selectedValue="Pécsi Hotel" onSelect={vi.fn()} onClearSelection={onClearSelection} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mező törlése" }));
     expect(onClearSelection).toHaveBeenCalledOnce();
+    expect(screen.getByRole("combobox")).toHaveFocus();
     await advance();
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -12,16 +12,16 @@ import { calendarDay, dateInputValue } from "./trip-calendar";
 import { TripAgenda } from "./trip-agenda";
 import { TripLodging } from "./trip-lodging";
 import { TripPlaceWorkspace } from "./trip-place-workspace";
-import { restorePoint, storedPoint } from "./trip-point";
+import { restorePoint, restoreStop, sortTripStops, storedPoint, storedStop, type TripStop } from "./trip-point";
 import { usePlaceDetails } from "@/components/maps/use-place-details";
 
-const emptyDay: MapPoint[] = [];
+const emptyDay: TripStop[] = [];
 const DESTINATION_PLACE_ZOOM = 14;
 function restoreDays(plan?: TripPlan) {
-  return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), stops.map(restorePoint)]));
+  return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), sortTripStops(stops.map(restoreStop))]));
 }
 
-type TripSnapshot = Pick<SavedTripPlan, "name" | "plan"> & { version?: number };
+type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops"> & { version?: number };
 type Props = { slug: string; initialSaved?: SavedTripPlan | null; sharedBy?: never }
   | { slug?: never; initialSaved: TripSnapshot; sharedBy: string };
 
@@ -36,10 +36,9 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   const mappedLodging = useMemo(() => lodging && "coordinates" in lodging ? restorePoint(lodging) : undefined, [lodging]);
   const [travel, setTravel] = useState<TripTravel>({ arrival: restored?.arrival, departure: restored?.departure });
   const [pickingLodging, setPickingLodging] = useState(false);
-  const [placeView, setPlaceView] = useState<"map" | "list">("map");
   const placeWorkspace = useRef<HTMLDivElement>(null);
   const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? calendarDay(restored.start) : undefined);
-  const [days, setDays] = useState<Partial<Record<number, MapPoint[]>>>(() => restoreDays(restored));
+  const [days, setDays] = useState<Partial<Record<number, TripStop[]>>>(() => restoreDays(restored));
   const [candidate, setCandidate] = useState<MapPoint>();
   const { getDetails: getPlaceInfo } = usePlaceDetails(token);
   const [camera, setCamera] = useState<MapCameraCommand | undefined>(() => {
@@ -51,13 +50,29 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   });
   const [saving, setSaving] = useState(false);
   const places = activeDay === undefined ? emptyDay : days[activeDay] ?? emptyDay;
+  const activeDate = activeDay === undefined ? undefined : dateInputValue(activeDay);
+  const attachmentScope = slug && activeDate ? {
+    slug, date: activeDate,
+    savedStopIds: saved?.plan.days.find(({ date }) => date === activeDate)?.stops.map(({ id }) => id) ?? [],
+    attachedStopIds: saved?.attachmentStops?.filter(({ stopDate }) => stopDate === activeDate).map(({ stopId }) => stopId) ?? [],
+    onPresenceChange(stopId: string, hasAttachments: boolean) {
+      setSaved((current) => {
+        if (!current?.plan.days.some(({ date, stops }) => date === activeDate && stops.some(({ id }) => id === stopId))) return current;
+        const existing = current.attachmentStops ?? [];
+        const matches = (stop: (typeof existing)[number]) => stop.stopDate === activeDate && stop.stopId === stopId;
+        if (existing.some(matches) === hasAttachments) return current;
+        const attachmentStops = hasAttachments ? [...existing, { stopDate: activeDate, stopId }] : existing.filter((stop) => !matches(stop));
+        return { ...current, attachmentStops };
+      });
+    },
+  } : undefined;
   const existing = candidate ? places.find((place) => sameMapPlace(place, candidate)) : undefined;
   const plan: TripPlan | null = saved ? {
     ...saved.plan,
     ...travel,
     lodging,
     days: Object.entries(days).sort(([a], [b]) => Number(a) - Number(b)).flatMap(([day, stops]) => stops?.length
-      ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedPoint) }] : []),
+      ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedStop) }] : []),
   } : null;
   const hasChanges = JSON.stringify(plan?.lodging) !== JSON.stringify(saved?.plan.lodging)
     || JSON.stringify(plan?.arrival) !== JSON.stringify(saved?.plan.arrival)
@@ -69,7 +84,12 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     setSaving(true);
     try {
       if (saved?.version !== undefined && plan) {
-        setSaved(await saveTripPlan(slug, plan, saved.version, saved.name));
+        const updated = await saveTripPlan(slug, plan, saved.version, saved.name);
+        setSaved((current) => ({
+          ...updated,
+          attachmentStops: current?.attachmentStops?.filter(({ stopDate, stopId }) =>
+            updated.plan.days.some(({ date, stops }) => date === stopDate && stops.some(({ id }) => id === stopId))),
+        }));
         notify.success("A tervet elmentettük a fiókodba.", { id: "trip-save" });
       } else {
         const loaded = await getTripPlan(slug);
@@ -126,7 +146,6 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   function toggleLodgingMapPick() {
     if (readOnly) {
       if (mappedLodging) {
-        setPlaceView("map");
         setCamera({ type: "view", view: { center: mappedLodging.coordinates, zoom: 15 } });
         placeWorkspace.current?.scrollIntoView?.({ block: "nearest" });
       }
@@ -134,7 +153,6 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     }
     setPickingLodging(!pickingLodging);
     if (!pickingLodging) {
-      setPlaceView("map");
       if (mappedLodging) setCamera({ type: "view", view: { center: mappedLodging.coordinates, zoom: 15 } });
       placeWorkspace.current?.scrollIntoView?.({ block: "nearest" });
     }
@@ -156,7 +174,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     setDays((current) => {
       const currentDay = current[activeDay] ?? emptyDay;
       if (currentDay.some((place) => sameMapPlace(place, candidate))) return current;
-      return { ...current, [activeDay]: [...currentDay, candidate] };
+      return { ...current, [activeDay]: [...currentDay, { ...candidate, arrivalTime: undefined }] };
     });
   }
 
@@ -175,8 +193,14 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
       const reordered = [...currentDay];
       const [place] = reordered.splice(index, 1);
       reordered.splice(nextIndex, 0, place);
-      return { ...current, [activeDay]: reordered };
+      return { ...current, [activeDay]: sortTripStops(reordered) };
     });
+  }
+
+  function changeStopTime(id: string, arrivalTime?: string) {
+    if (activeDay === undefined) return;
+    setDays((current) => ({ ...current, [activeDay]: sortTripStops((current[activeDay] ?? emptyDay)
+      .map((stop) => stop.id === id ? { ...stop, arrivalTime } : stop)) }));
   }
 
   return <PageContent>
@@ -205,24 +229,22 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     {saved && <div className="grid items-start gap-4 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)] 2xl:grid-cols-[minmax(24rem,2fr)_minmax(0,3fr)]">
       <div className="grid min-w-0 gap-4">
         <section aria-label="Szállás" className="min-w-0 rounded-2xl border border-border/80 bg-surface shadow-sm">
-          <TripLodging token={token} lodging={lodging} picking={pickingLodging} onChange={readOnly ? undefined : changeLodging}
+          <TripLodging token={token} proximity={destination?.coordinates} lodging={lodging} picking={pickingLodging} onChange={readOnly ? undefined : changeLodging}
             onManualChange={!readOnly && process.env.NODE_ENV === "development" ? changeManualLodging : undefined}
-            onCancelMapPick={() => setPickingLodging(false)}
             onTimeChange={readOnly ? undefined : (kind, time) => setLodging((current) => current && { ...current, [kind]: time })}
             onToggleMapPick={toggleLodgingMapPick} />
         </section>
-        <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging}
+        <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging} attachmentScope={attachmentScope}
           onTravelChange={readOnly ? undefined : (kind, value) => setTravel((current) => ({ ...current, [kind]: value }))}
+          onStopTimeChange={readOnly ? undefined : changeStopTime}
           onSelect={choosePlace} onRemove={readOnly ? undefined : removePlace} onMove={readOnly ? undefined : movePlace} getPlaceInfo={getPlaceInfo} />
       </div>
 
       <div ref={placeWorkspace} className="min-w-0">
         <TripPlaceWorkspace token={token} points={places} lodging={mappedLodging}
           candidate={candidate ? getPlaceInfo(candidate) : undefined} selectedId={existing?.id} camera={camera}
-          view={placeView} onViewChange={(view) => { setPlaceView(view); if (view === "list") setPickingLodging(false); }}
           onLodgingPick={pickingLodging ? changeLodging : undefined} onCancelLodgingPick={() => setPickingLodging(false)}
-          onSelect={choosePlace} onFitPoints={() => setCamera({ type: "fit", coordinates: places.map(({ coordinates }) => coordinates) })}
-          onAdd={readOnly ? undefined : addPlace} />
+          onSelect={choosePlace} onAdd={readOnly ? undefined : addPlace} />
       </div>
     </div>}
   </PageContent>;

@@ -9,11 +9,15 @@ import type { MapPoint } from "./types";
 
 type SearchSession = { id: string; startedAt: number; calls: number; results: Map<string, Results> };
 type Results = { query: string; items: PlaceSuggestion[]; session: string };
+const searchHint = "Város, cím vagy látnivaló · legalább 3 karakter";
 
 type PlaceSearchProps = {
   token: string;
   onSelect: (point: MapPoint) => void;
   label?: string;
+  hintAsLabel?: boolean;
+  category?: Parameters<typeof suggestPlaces>[5];
+  proximity?: MapPoint["coordinates"];
   autoFocus?: boolean;
   compact?: boolean;
   inputVariant?: InputProps["variant"];
@@ -21,7 +25,7 @@ type PlaceSearchProps = {
   onClearSelection?: () => void;
 };
 
-export function PlaceSearch({ token, onSelect, label, autoFocus, compact, inputVariant, selectedValue, onClearSelection }: PlaceSearchProps) {
+export function PlaceSearch({ token, onSelect, label, hintAsLabel, category, proximity, autoFocus, compact, inputVariant, selectedValue, onClearSelection }: PlaceSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,11 +34,16 @@ export function PlaceSearch({ token, onSelect, label, autoFocus, compact, inputV
   const [retry, setRetry] = useState(0);
   const session = useRef<SearchSession | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const version = useRef(0);
   const listId = useId();
   const enabled = isPublicMapToken(token);
   const paused = useSearchPaused();
   const items = open && results?.query === query.trim() ? results.items : [];
+  const searchStatus = paused ? "A helykeresés átmenetileg szünetel." : busy ? "Helyek keresése…"
+    : results?.query === query.trim() && !items.length && open ? "Nincs találat." : undefined;
+  const hint = searchStatus ?? (hintAsLabel ? undefined : searchHint);
+  const canRetry = enabled && query.trim().length >= 3;
 
   function cancel() { version.current++; pending.current?.abort(); }
   function change(value: string) {
@@ -57,6 +66,7 @@ export function PlaceSearch({ token, onSelect, label, autoFocus, compact, inputV
   }
 
   const normalizedQuery = query.trim();
+  const [longitude, latitude] = proximity ?? [];
   useEffect(() => {
     if (!enabled || !open || normalizedQuery.length < 3) return;
     const controller = new AbortController();
@@ -72,7 +82,8 @@ export function PlaceSearch({ token, onSelect, label, autoFocus, compact, inputV
       current.calls++;
       setBusy(true);
       try {
-        const suggestions = await suggestPlaces(normalizedQuery, token, current.id, controller.signal);
+        const bias = longitude !== undefined && latitude !== undefined ? [longitude, latitude] as MapPoint["coordinates"] : undefined;
+        const suggestions = await suggestPlaces(normalizedQuery, token, current.id, controller.signal, bias, category);
         if (!controller.signal.aborted && requestVersion === version.current) {
           const next = { query: normalizedQuery, items: suggestions, session: current.id };
           current.results.set(normalizedQuery, next);
@@ -85,7 +96,7 @@ export function PlaceSearch({ token, onSelect, label, autoFocus, compact, inputV
       }
     }, 500);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [normalizedQuery, token, enabled, open, retry]);
+  }, [normalizedQuery, token, enabled, open, retry, longitude, latitude, category]);
   useEffect(() => () => { pending.current?.abort(); version.current++; }, []);
 
   async function select(suggestion: PlaceSuggestion) {
@@ -120,18 +131,19 @@ export function PlaceSearch({ token, onSelect, label, autoFocus, compact, inputV
   return <div className="relative" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) close();
   }}>
-    <Input autoFocus={autoFocus} type="search" variant={inputVariant} label={label} value={query || selectedValue || ""} maxLength={256} disabled={(!enabled && !selectedValue) || paused} role="combobox" aria-autocomplete="list"
+    <Input ref={inputRef} autoFocus={autoFocus} type="search" variant={inputVariant} label={hintAsLabel ? searchHint : label} value={query || selectedValue || ""} maxLength={256} disabled={(!enabled && !selectedValue) || paused} role="combobox" aria-autocomplete="list"
+      onClear={inputVariant === "lodging" ? () => { inputRef.current?.focus(); change(""); } : undefined}
       aria-expanded={items.length > 0} aria-controls={listId} aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
-      aria-describedby={`${listId}-hint`} onChange={(event) => change(event.target.value)}
+      aria-describedby={hint ? `${listId}-hint` : undefined} onChange={(event) => change(event.target.value)}
       onFocus={() => setOpen(true)} onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); close(); }
         if (event.key === "ArrowDown" && items.length) { event.preventDefault(); setActive((index) => (index + 1) % items.length); }
         if (event.key === "ArrowUp" && items.length) { event.preventDefault(); setActive((index) => (index <= 0 ? items.length - 1 : index - 1)); }
         if (event.key === "Enter") { event.preventDefault(); if (items[active] && !busy) void select(items[active]); }
       }} />
-    <div className={compact && !query ? "sr-only" : "mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"}>
-      <p id={`${listId}-hint`} role="status">{paused ? "A helykeresés átmenetileg szünetel." : busy ? "Helyek keresése…" : results?.query === query.trim() && !items.length && open ? "Nincs találat." : "Város, cím vagy látnivaló · legalább 3 karakter"}</p>
-      {enabled && query.trim().length >= 3 && <button type="button" disabled={paused || busy} className="shrink-0 rounded px-1 py-2 text-brand focus-visible:outline-2" onClick={() => { cancel(); session.current?.results.delete(normalizedQuery); setOpen(true); setRetry((value) => value + 1); }}>Újra</button>}
+    <div className={(compact && !query) || (!hint && !canRetry) ? "sr-only" : "mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"}>
+      <p id={`${listId}-hint`} role="status">{hint}</p>
+      {canRetry && <button type="button" disabled={paused || busy} className="shrink-0 rounded px-1 py-2 text-brand focus-visible:outline-2" onClick={() => { cancel(); session.current?.results.delete(normalizedQuery); setOpen(true); setRetry((value) => value + 1); }}>Újra</button>}
     </div>
     {items.length > 0 && <div className="absolute inset-x-0 top-14 z-20 overflow-hidden rounded-2xl border border-border bg-surface p-1 shadow-xl">
       <ul id={listId} role="listbox" aria-label="Talált helyek">
