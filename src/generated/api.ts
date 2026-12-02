@@ -1399,6 +1399,7 @@ export interface operations {
                             stopDate: string;
                             stopId: string;
                         }[];
+                        attachmentTravelLegs?: ("arrival" | "departure")[];
                     };
                 };
             };
@@ -1703,9 +1704,10 @@ export interface operations {
     };
     listTripStopAttachments: {
         parameters: {
-            query: {
-                date: string;
-                stopId: string;
+            query?: {
+                date?: string;
+                stopId?: string;
+                travelLeg?: "arrival" | "departure";
             };
             header?: never;
             path: {
@@ -1782,9 +1784,10 @@ export interface operations {
     };
     uploadTripStopAttachment: {
         parameters: {
-            query: {
-                date: string;
-                stopId: string;
+            query?: {
+                date?: string;
+                stopId?: string;
+                travelLeg?: "arrival" | "departure";
             };
             header?: never;
             path: {

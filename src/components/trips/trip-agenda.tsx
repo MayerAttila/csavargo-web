@@ -1,4 +1,5 @@
 import { HiOutlineArrowRightOnRectangle, HiOutlineCalendarDays, HiOutlineKey } from "react-icons/hi2";
+import type { ReactNode } from "react";
 import type { MapPoint } from "@/components/maps/types";
 import type { TripLodgingTimes, TripTravel, TripTravelLeg } from "@/lib/api";
 import { TripDayPlaces } from "./trip-day-places";
@@ -22,9 +23,10 @@ type Props = {
   onStopTimeChange?: (id: string, time?: string) => void;
   getPlaceInfo: GetPlaceDetails;
   attachmentScope?: TripAttachmentScope;
+  travelAttachment?: (kind: keyof TripTravel) => ReactNode;
 };
 
-export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, onStopTimeChange, getPlaceInfo, attachmentScope }: Props) {
+export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onTravelChange, onDay, onSelect, onRemove, onMove, onStopTimeChange, getPlaceInfo, attachmentScope, travelAttachment }: Props) {
   const dayCount = range ? range.end - range.start + 1 : 0;
   const dayNumber = range && activeDay !== undefined ? activeDay - range.start + 1 : 0;
   const useCalendar = dayCount > 31;
@@ -59,14 +61,14 @@ export function TripAgenda({ range, activeDay, places, travel, lodgingTimes, onT
         </div>
         <div className="min-w-0 space-y-2.5 rounded-xl border border-border/70 bg-surface-alt/35 p-2.5 sm:p-3">
           {activeDay === range.start && <TripTravelLegFields kind="arrival" value={travel.arrival}
-            onChange={onTravelChange && ((value) => onTravelChange("arrival", value))} />}
+            onChange={onTravelChange && ((value) => onTravelChange("arrival", value))} attachment={travelAttachment?.("arrival")} />}
           {activeDay === range.start && lodgingTimes?.checkInTime && <LodgingTime time={lodgingTimes.checkInTime} kind="checkInTime" />}
           {activeDay === range.end && lodgingTimes?.checkOutTime && <LodgingTime time={lodgingTimes.checkOutTime} kind="checkOutTime" />}
           {places.length ? <TripDayPlaces key={activeDay} dayNumber={dayNumber} places={places}
             onSelect={onSelect} onRemove={onRemove} onMove={onMove} onStopTimeChange={onStopTimeChange} getPlaceInfo={getPlaceInfo} attachmentScope={attachmentScope} />
             : <p className="text-sm text-muted-foreground">{onMove ? "Válassz egy helyet a térképen vagy a keresőből, majd add hozzá ehhez a naphoz." : "Ehhez a naphoz még nincs mentett program."}</p>}
           {activeDay === range.end && <TripTravelLegFields kind="departure" value={travel.departure}
-            onChange={onTravelChange && ((value) => onTravelChange("departure", value))} />}
+            onChange={onTravelChange && ((value) => onTravelChange("departure", value))} attachment={travelAttachment?.("departure")} />}
         </div>
       </div>
     ) : <p className="rounded-xl bg-surface-alt/40 p-3 text-sm text-muted-foreground">Állítsd be az utazás időszakát a napi programhoz.</p>}

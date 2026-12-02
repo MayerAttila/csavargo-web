@@ -10,6 +10,7 @@ import { getTripPlan, saveTripPlan, type SavedTripPlan, type TripPlan, type Trip
 import { notify } from "@/lib/notifications";
 import { calendarDay, dateInputValue } from "./trip-calendar";
 import { TripAgenda } from "./trip-agenda";
+import { TripAttachments } from "./trip-stop-attachments";
 import { TripLodging } from "./trip-lodging";
 import { TripPlaceWorkspace } from "./trip-place-workspace";
 import { restorePoint, restoreStop, sortTripStops, storedPoint, storedStop, type TripStop } from "./trip-point";
@@ -27,7 +28,7 @@ function initialTripDay(plan: TripPlan, date?: string) {
     ? candidate : calendarDay(plan.start);
 }
 
-type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops"> & { version?: number };
+type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops" | "attachmentTravelLegs"> & { version?: number };
 type Props = { slug: string; initialSaved?: SavedTripPlan | null; initialDate?: string; sharedBy?: never }
   | { slug?: never; initialSaved: TripSnapshot; initialDate?: never; sharedBy: string };
 
@@ -93,6 +94,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
         const updated = await saveTripPlan(slug, plan, saved.version, saved.name);
         setSaved((current) => ({
           ...updated,
+          attachmentTravelLegs: current?.attachmentTravelLegs,
           attachmentStops: current?.attachmentStops?.filter(({ stopDate, stopId }) =>
             updated.plan.days.some(({ date, stops }) => date === stopDate && stops.some(({ id }) => id === stopId))),
         }));
@@ -125,6 +127,18 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
     const selected = places.find((place) => sameMapPlace(place, point)) ?? point;
     setCandidate(selected);
     setCamera({ type: "view", view: { center: selected.coordinates, zoom: 15 } });
+  }
+
+  function travelAttachment(kind: keyof TripTravel) {
+    if (!slug) return null;
+    return <TripAttachments slug={slug} label={kind === "arrival" ? "Odaút" : "Visszaút"} target={{ travelLeg: kind }}
+      hasAttachments={saved?.attachmentTravelLegs?.includes(kind) ?? false}
+      onPresenceChange={(present) => setSaved((current) => {
+        if (!current) return current;
+        const legs = current.attachmentTravelLegs ?? [];
+        if (legs.includes(kind) === present) return current;
+        return { ...current, attachmentTravelLegs: present ? [...legs, kind] : legs.filter((leg) => leg !== kind) };
+      })} />;
   }
 
   function changeLodging(point?: MapPoint) {
@@ -241,6 +255,7 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
             onToggleMapPick={toggleLodgingMapPick} />
         </section>
         <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging} attachmentScope={attachmentScope}
+          travelAttachment={travelAttachment}
           onTravelChange={readOnly ? undefined : (kind, value) => setTravel((current) => ({ ...current, [kind]: value }))}
           onStopTimeChange={readOnly ? undefined : changeStopTime}
           onSelect={choosePlace} onRemove={readOnly ? undefined : removePlace} onMove={readOnly ? undefined : movePlace} getPlaceInfo={getPlaceInfo} />

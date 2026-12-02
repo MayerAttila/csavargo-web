@@ -240,6 +240,18 @@ describe("V25: kirándulástervező", () => {
     expect(screen.getByLabelText("Térképnézet")).toHaveTextContent(JSON.stringify({ type: "fit", coordinates: [gallery.coordinates] }));
   });
 
+  it("shows each travel ticket on its day and highlights only the leg with attachments", async () => {
+    const user = userEvent.setup();
+    const trip = savedTrip(date, "2026-11-19");
+    render(<TripPlanner slug={trip.slug} initialSaved={{ ...trip, attachmentTravelLegs: ["arrival"] }} />);
+
+    expect(button("Csatolmányok: Odaút")).toHaveAttribute("title", "Van feltöltött fájl");
+    expect(screen.queryByRole("button", { name: "Csatolmányok: Visszaút" })).not.toBeInTheDocument();
+    await user.click(dayButton(2));
+    expect(button("Csatolmányok: Visszaút")).toHaveAttribute("title", "Csatolmányok");
+    expect(screen.queryByRole("button", { name: "Csatolmányok: Odaút" })).not.toBeInTheDocument();
+  });
+
   it("V43: orders the day's stops and map markers by arrival time and saves those times", async () => {
     const user = userEvent.setup();
     const trip = savedTrip();

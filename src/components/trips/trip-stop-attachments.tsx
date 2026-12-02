@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { HiOutlineArrowDownTray, HiOutlineTicket, HiOutlineXMark, HiTicket } from "react-icons/hi2";
 import type { operations } from "@/generated/api";
+import type { TripTravel } from "@/lib/api";
 import { TripDeleteButton } from "./trip-delete-button";
 
 type Attachment = operations["uploadTripStopAttachment"]["responses"][201]["content"]["application/json"];
@@ -36,6 +37,21 @@ function readFile(file: File) {
 }
 
 export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttachmentScope; stopId: string; label: string }) {
+  return <TripAttachments slug={scope.slug} label={label} target={{ date: scope.date, stopId }}
+    saved={scope.savedStopIds.includes(stopId)} hasAttachments={scope.attachedStopIds.includes(stopId)}
+    onPresenceChange={(present) => scope.onPresenceChange(stopId, present)} />;
+}
+
+type AttachmentProps = {
+  slug: string;
+  label: string;
+  target: { date: string; stopId: string } | { travelLeg: keyof TripTravel };
+  saved?: boolean;
+  hasAttachments: boolean;
+  onPresenceChange: (present: boolean) => void;
+};
+
+export function TripAttachments({ slug, label, target, saved = true, hasAttachments, onPresenceChange }: AttachmentProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const listRequest = useRef<AbortController | null>(null);
   const titleId = useId();
@@ -44,11 +60,10 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [listReady, setListReady] = useState(false);
-  const saved = scope.savedStopIds.includes(stopId);
-  const hasAttachments = saved && scope.attachedStopIds.includes(stopId);
-  const TicketIcon = hasAttachments ? HiTicket : HiOutlineTicket;
-  const base = `/api/trips/${encodeURIComponent(scope.slug)}/attachments`;
-  const listUrl = `${base}?${new URLSearchParams({ date: scope.date, stopId })}`;
+  const filled = saved && hasAttachments;
+  const TicketIcon = filled ? HiTicket : HiOutlineTicket;
+  const base = `/api/trips/${encodeURIComponent(slug)}/attachments`;
+  const listUrl = `${base}?${new URLSearchParams(target)}`;
   useEffect(() => () => listRequest.current?.abort(), []);
 
   async function loadFiles() {
@@ -64,7 +79,7 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
       const items = await response.json() as Attachment[];
       if (!request.signal.aborted) {
         setFiles(items);
-        scope.onPresenceChange(stopId, items.length > 0);
+        onPresenceChange(items.length > 0);
         setListReady(true);
       }
     } catch (reason) {
@@ -77,7 +92,7 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
   async function upload(selected: File[]) {
     if (!selected.length || busy) return;
     if (files.length + selected.length > maxFiles) {
-      setError("Egy programhoz legfeljebb 5 fájl csatolható.");
+      setError("Legfeljebb 5 fájl csatolható.");
       return;
     }
     if (selected.some((file) => !file.size || file.size > maxBytes || file.name.length > 180)) {
@@ -96,7 +111,7 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
         });
         const item = await response.json() as Attachment;
         setFiles((current) => [...current, item]);
-        scope.onPresenceChange(stopId, true);
+        onPresenceChange(true);
       }
     } catch (reason) {
       setError((reason as Error).message);
@@ -113,7 +128,7 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
       await attachmentRequest(`${base}/${file.id}`, { method: "DELETE" });
       const remaining = files.filter(({ id }) => id !== file.id);
       setFiles(remaining);
-      scope.onPresenceChange(stopId, remaining.length > 0);
+      onPresenceChange(remaining.length > 0);
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
@@ -123,10 +138,10 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
 
   return <>
     <button type="button" aria-haspopup="dialog" aria-label={`Csatolmányok: ${label}`}
-      title={hasAttachments ? "Van feltöltött fájl" : "Csatolmányok"}
+      title={filled ? "Van feltöltött fájl" : "Csatolmányok"}
       onClick={() => { dialog.current?.showModal(); void loadFiles(); }}
       className={`grid size-10 shrink-0 place-items-center rounded-lg border focus-visible:outline-2 focus-visible:outline-brand ${
-        hasAttachments ? "border-brand/30 bg-brand/12 text-brand hover:bg-brand/20" : "border-border text-muted-foreground hover:bg-surface-alt hover:text-brand"
+        filled ? "border-brand/30 bg-brand/12 text-brand hover:bg-brand/20" : "border-border text-muted-foreground hover:bg-surface-alt hover:text-brand"
       }`}>
       <TicketIcon aria-hidden="true" className="size-5" />
     </button>
@@ -155,7 +170,7 @@ export function TripStopAttachments({ scope, stopId, label }: { scope: TripAttac
               </a>
               <TripDeleteButton label={`Fájl törlése: ${file.name}`} compact disabled={busy} onConfirm={() => void remove(file)} />
             </li>)}
-          </ul> : <p className="mb-3 text-sm text-muted-foreground">Ehhez a programhoz még nincs csatolmány.</p>}
+          </ul> : <p className="mb-3 text-sm text-muted-foreground">{"travelLeg" in target ? "Ehhez az úthoz még nincs csatolmány." : "Ehhez a programhoz még nincs csatolmány."}</p>}
           <label className="grid gap-1.5 text-sm font-medium">
             Fájlok feltöltése
             <input type="file" multiple disabled={busy || files.length >= maxFiles} onChange={(event) => {
