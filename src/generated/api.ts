@@ -1206,6 +1206,7 @@ export interface operations {
                                     coordinates: (number)[];
                                     address?: string;
                                     locality?: string;
+                                    arrivalTime?: string;
                                 }[];
                             }[];
                         };
@@ -1266,6 +1267,7 @@ export interface operations {
                                     coordinates: (number)[];
                                     address?: string;
                                     locality?: string;
+                                    arrivalTime?: string;
                                 }[];
                             }[];
                         };
@@ -1388,6 +1390,7 @@ export interface operations {
                                     coordinates: (number)[];
                                     address?: string;
                                     locality?: string;
+                                    arrivalTime?: string;
                                 }[];
                             }[];
                         };
@@ -1496,6 +1499,7 @@ export interface operations {
                                 coordinates: (number)[];
                                 address?: string;
                                 locality?: string;
+                                arrivalTime?: string;
                             }[];
                         }[];
                     };
@@ -1557,6 +1561,7 @@ export interface operations {
                                     coordinates: (number)[];
                                     address?: string;
                                     locality?: string;
+                                    arrivalTime?: string;
                                 }[];
                             }[];
                         };
@@ -2824,6 +2829,7 @@ export interface operations {
                                     coordinates: (number)[];
                                     address?: string;
                                     locality?: string;
+                                    arrivalTime?: string;
                                 }[];
                             }[];
                         };

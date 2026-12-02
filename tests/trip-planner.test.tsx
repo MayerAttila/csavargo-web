@@ -228,6 +228,37 @@ describe("V25: kirándulástervező", () => {
     expect(dayButton(3)).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("V43: orders the day's stops and map markers by arrival time and saves those times", async () => {
+    const user = userEvent.setup();
+    const trip = savedTrip();
+    const fullPlan = { ...trip.plan, days: [{ date, stops: [square, gallery] }] };
+    render(<TripPlanner slug={trip.slug} initialSaved={{ ...trip, plan: fullPlan }} />);
+
+    await user.click(button(`Érkezési idő beállítása: ${gallery.label}`));
+    fireEvent.change(screen.getByLabelText(`Tervezett érkezés: ${gallery.label}`), { target: { value: "10:30" } });
+    await user.click(button("Beállítás"));
+    expect(within(dayList(1)).getAllByRole("listitem")[0]).toHaveTextContent(gallery.label);
+    const map = within(screen.getByRole("region", { name: "Teszt térkép" }));
+    expect(map.getAllByRole("button", { name: /^Tervezett:/ })[0]).toHaveTextContent(gallery.label);
+
+    await user.click(button(`Érkezési idő beállítása: ${square.label}`));
+    fireEvent.change(screen.getByLabelText(`Tervezett érkezés: ${square.label}`), { target: { value: "09:15" } });
+    await user.click(button("Beállítás"));
+    expect(map.getAllByRole("button", { name: /^Tervezett:/ })[0]).toHaveTextContent(square.label);
+    expect(within(dayList(1)).getAllByRole("listitem")[0]).toHaveTextContent("09:15");
+
+    vi.mocked(saveTripPlan).mockImplementation(async (_slug, plan) => ({ ...trip, version: 2, plan }));
+    await user.click(button("Terv mentése"));
+    expect(saveTripPlan).toHaveBeenCalledWith(trip.slug, expect.objectContaining({ days: [{ date, stops: [
+      expect.objectContaining({ id: square.id, arrivalTime: "09:15" }),
+      expect.objectContaining({ id: gallery.id, arrivalTime: "10:30" }),
+    ] }] }), trip.version, trip.name);
+
+    await user.click(button(`Érkezési idő beállítása: ${square.label}, 09:15`));
+    await user.click(button("Idő törlése"));
+    expect(map.getAllByRole("button", { name: /^Tervezett:/ })[0]).toHaveTextContent(gallery.label);
+  });
+
   it("lets every day in a longer trip be selected directly by date", async () => {
     render(<TripPlanner slug="pecs-2026-11" initialSaved={savedTrip(date, "2027-01-10")} />);
     const picker = screen.getByLabelText("Nap kiválasztása");
@@ -253,7 +284,7 @@ describe("V25: kirándulástervező", () => {
     vi.spyOn(first, "getBoundingClientRect").mockReturnValue({ top: 0, height: 50 } as DOMRect);
     vi.spyOn(second, "getBoundingClientRect").mockReturnValue({ top: 60, height: 50 } as DOMRect);
     const handle = button("Zsolnay Negyed átrendezése");
-    expect(handle).toHaveTextContent("2");
+    expect(handle).toHaveTextContent(/^$/);
     handle.setPointerCapture = vi.fn();
     const pointer = { button: 0, pointerId: 1, isPrimary: true, pointerType, clientX: 100 };
     fireEvent.pointerDown(handle, { ...pointer, clientY: 85 });

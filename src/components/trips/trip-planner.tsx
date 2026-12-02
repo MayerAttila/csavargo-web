@@ -12,13 +12,13 @@ import { calendarDay, dateInputValue } from "./trip-calendar";
 import { TripAgenda } from "./trip-agenda";
 import { TripLodging } from "./trip-lodging";
 import { TripPlaceWorkspace } from "./trip-place-workspace";
-import { restorePoint, storedPoint } from "./trip-point";
+import { restorePoint, restoreStop, sortTripStops, storedPoint, storedStop, type TripStop } from "./trip-point";
 import { usePlaceDetails } from "@/components/maps/use-place-details";
 
-const emptyDay: MapPoint[] = [];
+const emptyDay: TripStop[] = [];
 const DESTINATION_PLACE_ZOOM = 14;
 function restoreDays(plan?: TripPlan) {
-  return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), stops.map(restorePoint)]));
+  return Object.fromEntries((plan?.days ?? []).map(({ date, stops }) => [calendarDay(date), sortTripStops(stops.map(restoreStop))]));
 }
 
 type TripSnapshot = Pick<SavedTripPlan, "name" | "plan" | "attachmentStops"> & { version?: number };
@@ -38,7 +38,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
   const [pickingLodging, setPickingLodging] = useState(false);
   const placeWorkspace = useRef<HTMLDivElement>(null);
   const [activeDay, setActiveDay] = useState<number | undefined>(() => restored ? calendarDay(restored.start) : undefined);
-  const [days, setDays] = useState<Partial<Record<number, MapPoint[]>>>(() => restoreDays(restored));
+  const [days, setDays] = useState<Partial<Record<number, TripStop[]>>>(() => restoreDays(restored));
   const [candidate, setCandidate] = useState<MapPoint>();
   const { getDetails: getPlaceInfo } = usePlaceDetails(token);
   const [camera, setCamera] = useState<MapCameraCommand | undefined>(() => {
@@ -72,7 +72,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     ...travel,
     lodging,
     days: Object.entries(days).sort(([a], [b]) => Number(a) - Number(b)).flatMap(([day, stops]) => stops?.length
-      ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedPoint) }] : []),
+      ? [{ date: dateInputValue(Number(day)), stops: stops.map(storedStop) }] : []),
   } : null;
   const hasChanges = JSON.stringify(plan?.lodging) !== JSON.stringify(saved?.plan.lodging)
     || JSON.stringify(plan?.arrival) !== JSON.stringify(saved?.plan.arrival)
@@ -174,7 +174,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
     setDays((current) => {
       const currentDay = current[activeDay] ?? emptyDay;
       if (currentDay.some((place) => sameMapPlace(place, candidate))) return current;
-      return { ...current, [activeDay]: [...currentDay, candidate] };
+      return { ...current, [activeDay]: [...currentDay, { ...candidate, arrivalTime: undefined }] };
     });
   }
 
@@ -193,8 +193,14 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
       const reordered = [...currentDay];
       const [place] = reordered.splice(index, 1);
       reordered.splice(nextIndex, 0, place);
-      return { ...current, [activeDay]: reordered };
+      return { ...current, [activeDay]: sortTripStops(reordered) };
     });
+  }
+
+  function changeStopTime(id: string, arrivalTime?: string) {
+    if (activeDay === undefined) return;
+    setDays((current) => ({ ...current, [activeDay]: sortTripStops((current[activeDay] ?? emptyDay)
+      .map((stop) => stop.id === id ? { ...stop, arrivalTime } : stop)) }));
   }
 
   return <PageContent>
@@ -230,6 +236,7 @@ export function TripPlanner({ slug, initialSaved = null, sharedBy }: Props) {
         </section>
         <TripAgenda range={range} activeDay={activeDay} places={places} onDay={chooseDay} travel={travel} lodgingTimes={lodging} attachmentScope={attachmentScope}
           onTravelChange={readOnly ? undefined : (kind, value) => setTravel((current) => ({ ...current, [kind]: value }))}
+          onStopTimeChange={readOnly ? undefined : changeStopTime}
           onSelect={choosePlace} onRemove={readOnly ? undefined : removePlace} onMove={readOnly ? undefined : movePlace} getPlaceInfo={getPlaceInfo} />
       </div>
 
