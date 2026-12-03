@@ -21,7 +21,9 @@ export function AuthForm({ mode, token, invalidLink = false, destination = "/att
   mode: Mode; token?: string; invalidLink?: boolean; destination?: "/attekintes" | "/utitarsak" | "/utazasok";
 }) {
   const router = useRouter();
-  const account = mode === "login" || mode === "register";
+  const isLogin = mode === "login";
+  const account = isLogin || mode === "register";
+  const registerLink = <>Még nincs fiókod? <Link className={accountLink} href="/regisztracio">Regisztráció</Link></>;
   const inputVariant = account ? "account" : undefined;
   const hydrated = useSyncExternalStore(subscribeToHydration, clientReady, serverReady);
   const [pending, setPending] = useState(false);
@@ -78,11 +80,11 @@ export function AuthForm({ mode, token, invalidLink = false, destination = "/att
     } catch { showError("Nem sikerült kapcsolódni. Ellenőrizd az internetkapcsolatodat, majd próbáld újra."); }
     finally { setPending(false); }
   }
-  return <div className={account ? "w-full max-w-sm" : "w-full max-w-md"}>
-    <h1 className={account ? "text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.65rem]" : "text-3xl font-bold tracking-tight sm:text-4xl"}>{titles[mode]}</h1>
+  return <div className={`w-full ${account ? "max-w-sm" : "max-w-md"}${isLogin ? " max-md:my-auto" : ""}`}>
+    <h1 className={account ? `text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-[2.65rem]${isLogin ? " max-md:mb-6 max-md:text-center" : ""}` : "text-3xl font-bold tracking-tight sm:text-4xl"}>{titles[mode]}</h1>
     {account ? (
-      <p className="mb-8 mt-3 text-sm text-muted-foreground sm:mb-10">
-        {mode === "login" ? <>Még nincs fiókod? <Link className={accountLink} href="/regisztracio">Regisztráció</Link></>
+      <p className={`mb-8 mt-3 text-sm text-muted-foreground sm:mb-10${isLogin ? " hidden md:block" : ""}`}>
+        {isLogin ? registerLink
           : <>Már van fiókod? <Link className={accountLink} href="/belepes">Belépés</Link></>}
       </p>
     ) : <p className="mb-6 mt-2 text-sm text-muted-foreground">A következő közös élmény itt kezdődik.</p>}
@@ -97,6 +99,7 @@ export function AuthForm({ mode, token, invalidLink = false, destination = "/att
       </fieldset>
       <noscript><p role="alert" className="text-sm text-muted-foreground">Az űrlap használatához engedélyezd a JavaScriptet a böngésződben.</p></noscript>
     </form>}
+    {isLogin && <p className="mt-6 text-center text-sm text-muted-foreground md:hidden">{registerLink}</p>}
     {!account && <nav aria-label="Fiókműveletek" className="mt-6 flex flex-col gap-3 text-sm">
       <Link className="text-brand hover:underline" href="/belepes">Vissza a belépéshez</Link>
     </nav>}
