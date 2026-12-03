@@ -91,17 +91,17 @@ export function Companions({ userId, sharedTripCount }: { userId: string; shared
   }
 
   return <PageContent>
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <header className="flex items-center justify-between gap-3 lg:flex-wrap">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand/15 text-action ring-1 ring-brand/25 ring-inset sm:size-14 dark:text-brand">
           <HiOutlineUserGroup aria-hidden="true" className="size-6 sm:size-8" />
         </span>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Útitársak</h1>
+        <h1 className="min-w-0 wrap-break-word text-3xl font-bold tracking-tight sm:text-4xl">Útitársak</h1>
       </div>
-      <button ref={addButton} type="button" aria-haspopup="dialog" onClick={openInvite}
-        className={`inline-flex min-h-11 items-center justify-center gap-2 ${primaryClass}`}>
+      <button ref={addButton} type="button" aria-haspopup="dialog" aria-label="Útitárs hozzáadása" onClick={openInvite}
+        className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 ${primaryClass} max-lg:w-11 max-lg:px-0`}>
         <HiOutlineUserPlus aria-hidden="true" className="size-5" />
-        Útitárs hozzáadása
+        <span className="hidden lg:inline">Útitárs hozzáadása</span>
       </button>
     </header>
     <dl aria-label="Útitársak összesítője" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-sm lg:grid-cols-4">
