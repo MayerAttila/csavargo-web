@@ -92,6 +92,12 @@ describe("protected sidebar", () => {
     const link = within(dialog).getByRole("link", { name: "Profilom" });
     link.addEventListener("click", (event) => event.preventDefault());
     await userEvent.click(link);
+    expect(dialog).toHaveAttribute("data-closing");
+    expect(dialog).toHaveAttribute("open");
+    expect(document.body).toHaveClass("overflow-hidden");
+    const transition = new Event("transitionend", { bubbles: true });
+    Object.defineProperty(transition, "propertyName", { value: "translate" });
+    fireEvent(dialog, transition);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.body).not.toHaveClass("overflow-hidden");
   });
@@ -99,6 +105,24 @@ describe("protected sidebar", () => {
     renderShell();
     await userEvent.click(screen.getByRole("button", { name: "Sötét mód" }));
     expect(mocks.setTheme).toHaveBeenCalledWith("dark");
+  });
+  it("releases the mobile dialog immediately when the desktop rail takes over", async () => {
+    const desktop = Object.assign(new EventTarget(), { matches: false });
+    const matchMedia = vi.fn((query: string) => query === "(min-width: 64rem)" ? desktop : { matches: false });
+    vi.stubGlobal("matchMedia", matchMedia);
+    try {
+      renderShell();
+      await userEvent.click(screen.getByRole("button", { name: "Menü megnyitása" }));
+      await userEvent.click(screen.getByRole("button", { name: "Menü bezárása" }));
+      expect(screen.getByRole("dialog", { name: "Navigáció" })).toHaveAttribute("data-closing");
+      desktop.matches = true;
+      desktop.dispatchEvent(new Event("change"));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(document.body).not.toHaveClass("overflow-hidden");
+      expect(screen.getByRole("complementary", { name: "Oldalsáv" })).toHaveClass("lg:flex", "hover:w-56");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("logs out and clears private data before leaving the protected shell", async () => {
     const client = renderShell();
