@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { changeTripInvitation, listTripInvitations } from "@/lib/trip-invitations-api";
 import { notify } from "@/lib/notifications";
 import { calendarDay, tripDateLabel } from "./trip-calendar";
-import { TripCard, tripCardGrid, tripStatus } from "./trip-card";
+import { TripCard, compareTripCardOrder, tripCardGrid, tripStatus } from "./trip-card";
 
 const actionClass = "inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50";
 
@@ -25,7 +25,7 @@ export function TripInvitationsInbox({ userId, today }: { userId: string; today:
   if (!invitations?.length) return null;
 
   const pending = invitations.filter(({ accepted }) => !accepted);
-  const shared = invitations.filter(({ accepted }) => accepted);
+  const shared = invitations.filter(({ accepted }) => accepted).sort(compareTripCardOrder);
 
   return <div className="space-y-5">
     {pending.length > 0 && <section aria-label="Beérkezett utazási meghívások" className="rounded-2xl border border-border bg-surface p-4">

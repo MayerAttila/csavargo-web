@@ -4,7 +4,7 @@ import { useState } from "react";
 import { HiOutlineMapPin } from "react-icons/hi2";
 import { PageContent } from "@/components/layout/page-content";
 import type { TripSummary } from "@/lib/api";
-import { TripCard, tripCardGrid, tripStatus, statuses, type TripStatus } from "./trip-card";
+import { TripCard, compareTripCardOrder, tripCardGrid, tripStatus, statuses, type TripStatus } from "./trip-card";
 import { TripInvitationsInbox } from "./trip-invitations-inbox";
 import { NewTripButton } from "./new-trip-button";
 
@@ -15,7 +15,8 @@ const createClass = "inline-flex min-h-11 items-center justify-center gap-2 self
 
 export function TripOverview({ trips, today, userId }: { trips: TripSummary[] | null; today: string; userId: string }) {
   const [filter, setFilter] = useState<TripFilter>("all");
-  const entries = trips?.map((trip) => ({ trip, status: tripStatus(trip, today) })) ?? [];
+  const entries = [...(trips ?? [])].sort(compareTripCardOrder)
+    .map((trip) => ({ trip, status: tripStatus(trip, today) }));
   const counts = { all: entries.length, planning: 0, upcoming: 0, past: 0 };
   for (const { status } of entries) counts[status] += 1;
   const visible = entries.filter(({ status }) => filter === "all" || status === filter);

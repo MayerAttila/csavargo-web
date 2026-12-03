@@ -22,6 +22,12 @@ export function tripStatus(trip: Pick<TripSummary, "start" | "end">, today: stri
   return "planning";
 }
 
+type TripSortFields = Pick<TripSummary, "start" | "name">;
+
+export function compareTripCardOrder(first: TripSortFields, second: TripSortFields) {
+  return second.start.localeCompare(first.start) || first.name.localeCompare(second.name, "hu");
+}
+
 type Props = {
   trip: Omit<TripSummary, "slug">;
   status: TripStatus;
