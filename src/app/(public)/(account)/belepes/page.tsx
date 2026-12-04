@@ -1,13 +1,11 @@
 import { AuthForm } from "@/components/auth/auth-form";
-import { getServerMe } from "@/lib/server-session";
+import { getServerMe, loadOAuthProviders } from "@/lib/server-session";
 import { redirect } from "next/navigation";
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ folytatas?: string }> }) {
-  const { folytatas } = await searchParams;
+export default async function Login({ searchParams }: { searchParams: Promise<{ folytatas?: string; oauth?: string; error?: string }> }) {
+  const { folytatas, oauth, error } = await searchParams;
   const destination = folytatas === "utitarsak" ? "/utitarsak" : folytatas === "utazasok" ? "/utazasok" : undefined;
-  if (destination) {
-    if (await getServerMe().catch(() => null)) redirect(destination);
-    return <AuthForm mode="login" destination={destination} />;
-  }
-  return <AuthForm mode="login" />;
+  if (destination && await getServerMe().catch(() => null)) redirect(destination);
+  const providers = await loadOAuthProviders();
+  return <AuthForm mode="login" destination={destination} providers={providers} oauthError={oauth === "hiba" ? error || "oauth" : undefined} />;
 }

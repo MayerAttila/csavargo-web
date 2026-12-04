@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { Me } from "./api";
+import { isOAuthProvider } from "./oauth-providers";
 
 export async function requestServerApi(path: string) {
   const incoming = await headers();
@@ -18,6 +19,11 @@ export async function loadServerApi<T>(path: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+export async function loadOAuthProviders() {
+  const providers = await loadServerApi<unknown>("/api/auth/providers");
+  return Array.isArray(providers) ? providers.filter(isOAuthProvider) : [];
 }
 
 export const getServerMe = cache(async (): Promise<Me | null> => {

@@ -8,14 +8,23 @@ import { ResendVerificationButton } from "@/components/auth/resend-verification-
 import { registrationSchema, authError } from "@/lib/auth-validation";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), navigate: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn(), resend: vi.fn(), session: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn() }));
+const mocks = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), navigate: vi.fn(), login: vi.fn(), social: vi.fn(), register: vi.fn(), logout: vi.fn(), resend: vi.fn(), session: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError, success: mocks.toastSuccess } }));
 vi.mock("@/lib/auth-navigation", () => ({ navigateAfterAuth: mocks.navigate }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
-vi.mock("@/lib/auth-client", () => ({ authClient: { signIn: { email: mocks.login }, signUp: { email: mocks.register }, signOut: mocks.logout, sendVerificationEmail: mocks.resend, getSession: mocks.session } }));
+vi.mock("@/lib/auth-client", () => ({ authClient: { signIn: { email: mocks.login, social: mocks.social }, signUp: { email: mocks.register }, signOut: mocks.logout, sendVerificationEmail: mocks.resend, getSession: mocks.session } }));
 const me = { user: { id: "user-1", name: "Utazó", email: "utazo@example.com", emailVerified: false } };
 beforeEach(() => { vi.clearAllMocks(); mocks.session.mockResolvedValue({ data: { session: { id: "test-session" }, user: me.user }, error: null }); vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => me })); });
 describe("Hungarian auth UI", () => {
+  it("starts OAuth with the selected provider and keeps the invitation destination", async () => {
+    mocks.social.mockResolvedValue({ data: { redirect: true, url: "https://oauth.example/" }, error: null });
+    render(<AuthForm mode="login" destination="/utazasok" providers={["google", "apple"]} />);
+    expect(screen.getByRole("button", { name: /Google-fiókkal/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /GitHub-fiókkal/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Apple-fiókkal/ }));
+    expect(mocks.social).toHaveBeenCalledWith({ provider: "apple", callbackURL: "/utazasok", errorCallbackURL: "/belepes?oauth=hiba&folytatas=utazasok" });
+  });
+
   it.each(["register", "login", "forgot", "reset"] as const)("V10: %s cannot send credentials in a GET before hydration", (mode) => {
     const html = renderToStaticMarkup(<AuthForm mode={mode} token="test-reset-token" />);
     const document = new DOMParser().parseFromString(html, "text/html");

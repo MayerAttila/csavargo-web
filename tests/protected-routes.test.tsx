@@ -11,7 +11,7 @@ import { calendarDay, currentTripDate, dateInputValue } from "@/components/trips
 const { requireServerMe, loadServerApi, changePassword, notifySuccess, notifyError } = vi.hoisted(() => ({
   requireServerMe: vi.fn(), loadServerApi: vi.fn(), changePassword: vi.fn(), notifySuccess: vi.fn(), notifyError: vi.fn(),
 }));
-vi.mock("@/lib/server-session", () => ({ requireServerMe, loadServerApi }));
+vi.mock("@/lib/server-session", () => ({ requireServerMe, loadServerApi, loadOAuthProviders: async () => [] }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { changePassword } }));
 vi.mock("@/lib/notifications", () => ({ notify: { success: notifySuccess, error: notifyError } }));
 vi.mock("@/components/trips/trip-card-cover", () => ({ TripCardCover: () => null }));
@@ -26,7 +26,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function renderProfile() {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  render(<QueryClientProvider client={client}>{await ProfilePage()}</QueryClientProvider>);
+  render(<QueryClientProvider client={client}>{await ProfilePage({ searchParams: Promise.resolve({}) })}</QueryClientProvider>);
 }
 
 describe("V12: protected route group", () => {
@@ -45,7 +45,7 @@ describe("V12: protected route group", () => {
   it.each([Overview, ProfilePage])("keeps %s guarded when a layout is reused during navigation", async (renderPage) => {
     const redirect = new Error("NEXT_REDIRECT");
     requireServerMe.mockRejectedValue(redirect);
-    await expect(renderPage()).rejects.toBe(redirect);
+    await expect(renderPage({ searchParams: Promise.resolve({}) })).rejects.toBe(redirect);
     expect(requireServerMe).toHaveBeenCalledOnce();
   });
   it("features today's trip and links directly to the active day", async () => {
@@ -81,6 +81,7 @@ describe("V12: protected route group", () => {
         { start: "2099-01-01", end: "2099-01-02" },
       ];
       if (path === "/api/companions") return { accepted: [companion], incoming: [companion], outgoing: [] };
+      if (path === "/api/auth/list-accounts") return [{ providerId: "credential" }];
       throw new Error("Unexpected profile endpoint");
     });
     await renderProfile();
@@ -105,7 +106,7 @@ describe("V12: protected route group", () => {
   });
   it("distinguishes an unavailable count from zero and shows pending email verification", async () => {
     requireServerMe.mockResolvedValue({ user: { id: "test-user", name: "Teszt Utazó", email: "utazo@example.com", emailVerified: false } });
-    loadServerApi.mockImplementation(async (path: string) => path === "/api/trips" ? null : { accepted: [], incoming: [], outgoing: [] });
+    loadServerApi.mockImplementation(async (path: string) => path === "/api/companions" ? { accepted: [], incoming: [], outgoing: [] } : null);
     await renderProfile();
     expect(screen.getByText("Az utazások száma nem érhető el.")).toBeVisible();
     expect(within(screen.getByRole("link", { name: /Útitársaim/ })).getByText("0")).toBeVisible();
