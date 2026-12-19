@@ -4,6 +4,7 @@ import { PageContent } from "@/components/layout/page-content";
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { HiOutlineArrowLeft } from "react-icons/hi2";
 import { sameMapPlace } from "@/components/maps/map-poi";
 import type { MapCameraCommand, MapPoint } from "@/components/maps/types";
 import { getTripPlan, type SavedTripPlan, type TripPlan, type TripRouteMode, type TripTravel } from "@/lib/api";
@@ -228,9 +229,12 @@ export function TripPlanner({ slug, initialSaved = null, initialDate, sharedBy }
 
   return <PageContent>
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <Link href="/utazasok" prefetch={false} className="text-xs font-medium text-muted-foreground hover:text-brand hover:underline">Vissza az utazásokhoz</Link>
-        <h1 className="mt-1 wrap-break-word text-2xl font-bold tracking-tight sm:text-3xl">{saved?.name || "Kirándulástervező"}</h1>
+      <div className="flex min-w-0 items-center">
+        <Link href="/utazasok" prefetch={false} aria-label="Vissza az utazásokhoz"
+          className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-alt hover:text-brand focus-visible:outline-2 focus-visible:outline-brand">
+          <HiOutlineArrowLeft aria-hidden="true" className="size-[1.125rem]" />
+        </Link>
+        <h1 className="min-w-0 wrap-break-word text-2xl font-bold tracking-tight sm:text-3xl">{saved?.name || "Kirándulástervező"}</h1>
       </div>
       {readOnly ? <p className="rounded-full bg-brand/10 px-3 py-1 text-sm text-muted-foreground">
         Megtekintés · Megosztotta {sharedBy}

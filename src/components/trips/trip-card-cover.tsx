@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { HiOutlineMapPin } from "react-icons/hi2";
+import { HiOutlineInformationCircle, HiOutlineMapPin } from "react-icons/hi2";
 import { getTripCover } from "@/lib/api";
 import { getSharedTripCover } from "@/lib/trip-invitations-api";
 
@@ -46,15 +46,21 @@ export function TripCardCover({ slug, sharedId, children, className = "aspect-vi
         className="object-cover"
         onError={() => setFailedImageUrl(cover.imageUrl)}
       />
-      <div className="absolute right-2 bottom-2 z-10 max-w-[calc(100%-1rem)] rounded-md bg-black/80 px-2 py-1 text-right text-[0.6875rem] leading-tight text-white">
-        <a href={cover.sourceUrl} target="_blank" rel="noreferrer" className="wrap-anywhere hover:underline focus-visible:underline">
-          {cover.author || "Wikimedia Commons"}
-        </a>
-        {" · "}
-        {cover.licenseUrl ? <a href={cover.licenseUrl} target="_blank" rel="noreferrer" className="hover:underline focus-visible:underline">
-          {cover.license}
-        </a> : cover.license}
-      </div>
+      <details className="pointer-events-none absolute inset-x-2 bottom-2 z-10">
+        <summary aria-label="Kép forrása és licence" title="Kép forrása és licence"
+          className="pointer-events-auto ml-auto grid size-8 cursor-pointer place-items-center rounded-full bg-black/70 text-white hover:bg-black/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white [&::-webkit-details-marker]:hidden">
+          <HiOutlineInformationCircle aria-hidden="true" className="size-5" />
+        </summary>
+        <div className="pointer-events-auto absolute right-0 bottom-full mb-1 max-h-20 w-80 max-w-full overflow-y-auto rounded-lg bg-black/85 p-2 text-xs leading-snug text-white">
+          <a href={cover.sourceUrl} target="_blank" rel="noreferrer" className="wrap-anywhere hover:underline focus-visible:underline">
+            {cover.author || "Wikimedia Commons"}
+          </a>
+          {" · "}
+          {cover.licenseUrl ? <a href={cover.licenseUrl} target="_blank" rel="noreferrer" className="hover:underline focus-visible:underline">
+            {cover.license}
+          </a> : cover.license}
+        </div>
+      </details>
     </>}
     {children}
   </div>;

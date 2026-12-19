@@ -8,12 +8,14 @@ import {
 import { ResendVerificationButton } from "@/components/auth/resend-verification-button";
 import { ProfileIdentity } from "@/components/auth/profile-identity";
 import { ProfilePassword } from "@/components/auth/profile-password";
+import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { PageContent } from "@/components/layout/page-content";
 import { currentTripDate } from "@/components/trips/trip-calendar";
 import { statuses, tripStatus, type TripStatus } from "@/components/trips/trip-card";
 import type { TripSummary } from "@/lib/api";
 import type { CompanionLists } from "@/lib/companions-api";
-import { loadServerApi, requireServerMe } from "@/lib/server-session";
+import { loadOAuthProviders, loadServerApi, requireServerMe } from "@/lib/server-session";
+import { oauthErrorMessage } from "@/lib/oauth-providers";
 
 export const metadata: Metadata = { title: "Profilom" };
 
@@ -50,13 +52,17 @@ function ActivityCard({ href, title, Icon, iconClassName, count, description, ch
   );
 }
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ oauth?: string; error?: string }> }) {
   const me = await requireServerMe();
   const { user } = me;
-  const [trips, companions] = await Promise.all([
+  const [trips, companions, providers, accounts, { oauth, error }] = await Promise.all([
     loadServerApi<TripSummary[]>("/api/trips"),
     loadServerApi<CompanionLists>("/api/companions"),
+    loadOAuthProviders(),
+    loadServerApi<{ providerId: string }[]>("/api/auth/list-accounts"),
+    searchParams,
   ]);
+  const linkedProviders = accounts?.map(({ providerId }) => providerId);
   const today = currentTripDate();
   const tripCounts: Record<TripStatus, number> = { planning: 0, upcoming: 0, past: 0 };
   for (const trip of trips ?? []) tripCounts[tripStatus(trip, today)] += 1;
@@ -98,7 +104,12 @@ export default async function ProfilePage() {
         </ActivityCard>
         <section aria-labelledby="security-heading" className="min-w-0 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:col-span-2 sm:p-6 xl:col-span-1">
           <h2 id="security-heading" className="text-lg font-semibold">Fiókbiztonság</h2>
-          <ProfilePassword />
+          {(!linkedProviders || linkedProviders.includes("credential")) && <ProfilePassword />}
+          {providers.length > 0 && linkedProviders && <div className="mt-5 space-y-3 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold">Kapcsolt fiókok</h3>
+            {oauth === "hiba" && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{oauthErrorMessage(error)}</p>}
+            <OAuthButtons providers={providers} linked={linkedProviders} callbackURL="/profil" errorCallbackURL="/profil?oauth=hiba" />
+          </div>}
           {!user.emailVerified && (
             <div className="mt-5 border-t border-border pt-4">
               <ResendVerificationButton email={user.email} notificationId="profile-verification" />
