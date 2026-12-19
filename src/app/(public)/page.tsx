@@ -11,7 +11,7 @@ const features = [
 ];
 
 function Start() {
-  return <Link href="/regisztracio" className="inline-flex min-h-14 items-center justify-center gap-4 rounded-xl bg-action px-6 font-semibold text-white shadow-sm transition-colors hover:bg-action-hover">
+  return <Link href="/regisztracio" className="inline-flex min-h-14 items-center justify-center gap-4 rounded-xl bg-action px-6 max-[360px]:gap-2 max-[360px]:px-3 max-[360px]:text-sm font-semibold text-white shadow-sm transition-colors hover:bg-action-hover">
     Megtervezem az első utam <HiArrowRight aria-hidden className="size-5" />
   </Link>;
 }
@@ -26,11 +26,11 @@ export default function Home() {
         </nav>
       </PublicHeader>
       <main>
-        <section className="relative isolate grid items-center gap-10 overflow-hidden rounded-3xl px-5 py-10 sm:px-10 sm:py-16 lg:min-h-[min(70vh,680px)] lg:grid-cols-[1fr_338px] lg:px-[5%] lg:py-20 xl:grid-cols-[1fr_366px]">
+        <section className="relative isolate grid items-center gap-10 overflow-hidden rounded-3xl px-3 py-12 sm:px-10 sm:py-16 lg:min-h-[min(70vh,680px)] lg:grid-cols-[minmax(0,1fr)_430px] lg:px-[5%] lg:py-20 xl:grid-cols-[minmax(0,1fr)_484px]">
           <Image src="/images/home-bali.webp" alt="" fill preload sizes="100vw" className="-z-20 object-cover object-[64%_bottom] lg:object-bottom" />
           <div className="absolute inset-0 -z-10 bg-linear-to-b from-[#04192c]/85 via-[#06243a]/50 to-transparent lg:bg-linear-to-r lg:from-[#04192c]/85 lg:via-[#06243a]/45 lg:to-transparent" />
           <div className="text-white">
-            <h1 className="text-[clamp(2rem,7.8vw,4.6rem)] leading-[1.07] font-bold tracking-[-.05em] lg:text-[clamp(2.6rem,4.7vw,4.6rem)]">Merre csavargunk<br />legközelebb?</h1>
+            <h1 className="text-[clamp(2rem,7.8vw,4.6rem)] leading-[1.07] font-bold tracking-[-.05em] lg:text-[clamp(2.6rem,4.4vw,4.6rem)]">Merre csavargunk<br />legközelebb?</h1>
             <p className="mt-6 max-w-[29em] text-base leading-relaxed text-white sm:text-lg xl:text-xl">A mentett helyektől a napi programokig egyetlen közös útitervben láthatjátok az egész utazást.</p>
             <div className="mt-8"><Start /></div>
           </div>
